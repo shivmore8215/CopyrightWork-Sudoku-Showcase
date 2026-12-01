@@ -952,7 +952,8 @@
   document.addEventListener('keydown', e => {
     const anyModalOpen = document.querySelector('.modal-backdrop.open');
     if (e.key === 'Escape' && anyModalOpen) {
-      ['how', 'human-brain', 'manage', 'paste', 'save', 'size'].forEach(id => closeModal(`${id}-modal`));
+      ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => closeModal(`${id}-modal`));
+      window.SudokuCompareUI?.onModalClose?.();
       return;
     }
 
@@ -1016,7 +1017,7 @@
       return;
     }
 
-    if (!editMode) {
+    if (!editMode && !anyModalOpen) {
       if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); togglePlay(); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); stopPlay(); applyStep(currentStep + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); stopPlay(); applyStep(currentStep - 1); }
@@ -1037,9 +1038,12 @@
   }
 
   function openModal(id) { $(id)?.classList.add('open'); }
-  function closeModal(id) { $(id)?.classList.remove('open'); }
+  function closeModal(id) {
+    $(id)?.classList.remove('open');
+    if (id === 'compare-modal') window.SudokuCompareUI?.onModalClose?.();
+  }
 
-  ['how', 'human-brain', 'manage', 'paste', 'save', 'size'].forEach(id => {
+  ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => {
     $(`${id}-modal`)?.addEventListener('click', e => {
       if (e.target === $(`${id}-modal`)) closeModal(`${id}-modal`);
     });
@@ -1052,6 +1056,36 @@
   $('btn-human-brain')?.addEventListener('click', () => openModal('human-brain-modal'));
   $('human-brain-close')?.addEventListener('click', () => closeModal('human-brain-modal'));
   $('human-brain-ok')?.addEventListener('click', () => closeModal('human-brain-modal'));
+
+  $('btn-compare-methods')?.addEventListener('click', () => {
+    stopPlay();
+    window.SudokuCompareUI?.open?.(getActiveContext());
+  });
+  $('compare-modal-close')?.addEventListener('click', () => closeModal('compare-modal'));
+  $('compare-modal-ok')?.addEventListener('click', () => closeModal('compare-modal'));
+
+  function getActiveContext() {
+    const board = editMode
+      ? editBoard.slice()
+      : (steps[0]?.board ? steps[0].board.slice() : new Int32Array(currentN * currentN));
+    return {
+      board,
+      boxRows: currentBoxRows,
+      boxCols: currentBoxCols,
+      meta: currentPuzzleMeta || { name: `${currentN}×${currentN} Board`, sub: '' }
+    };
+  }
+
+  window.SudokuVisualizerAPI = {
+    getContext: getActiveContext,
+    openModal,
+    closeModal,
+    loadPuzzleFromComparison(puzzleMeta) {
+      if (!puzzleMeta || !puzzleMeta.str) return;
+      loadAndSolve(puzzleMeta.str, puzzleMeta);
+      buildPuzzleDropdown();
+    }
+  };
 
   $('btn-edit-puzzles')?.addEventListener('click', () => {
     if (editMode) {

@@ -261,6 +261,7 @@
     function solve(flatBoard, options = {}) {
       const maxSteps = options.maxSteps ?? MAX_STEPS;
       const recordSteps = options.recordSteps !== false;
+      const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
       const steps = [];
       const board = new Int32Array(flatBoard);
       if (!isValid(board)) return { steps, solved: false, capped: false, valid: false };
@@ -410,6 +411,7 @@
         placeCell(r, c, v);
         if (!recordSteps) {
           stepCount++;
+          if (onEvent) onEvent(evType, r, c, depth);
           return;
         }
         const ex = explain(evType, r, c, v, { depth, unitType, unitIndex, ...extraOpts });
@@ -656,6 +658,7 @@
             });
           } else {
             stepCount++;
+            if (onEvent) onEvent(EV.GUESS, r, c, depth);
           }
 
           if (solveBoard(best, depth + 1)) return true;
@@ -689,6 +692,7 @@
             guessStack.pop();
           } else {
             stepCount++;
+            if (onEvent) onEvent(EV.BACKTRACK, r, c, depth);
           }
         }
         return exitFail();

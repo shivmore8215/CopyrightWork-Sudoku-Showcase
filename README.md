@@ -57,7 +57,14 @@ _(Tip: Click any guess frame inside the **Call stack** panel to jump focus to th
 8. [Methodology 6: Recursive Backtracking & the LIFO Undo Log](#8-methodology-6-recursive-backtracking--the-lifo-undo-log)
 9. [Under the Hood: All 11 Core Algorithmic Optimizations](#9-under-the-hood-all-11-core-algorithmic-optimizations)
 10. [End-to-End Architecture & Puzzle Benchmarks](#10-end-to-end-architecture--puzzle-benchmarks)
-11. [Repository Authors](#11-repository-authors)
+11. [Comparison with Traditional Solving Methods](#11-comparison-with-traditional-solving-methods)
+    - [11.1 Our Approach vs. Simple (Standard) Backtracking](#111-our-approach-vs-simple-standard-backtracking)
+    - [11.2 Our Approach vs. Reverse Backtracking](#112-our-approach-vs-reverse-backtracking)
+    - [11.3 Our Approach vs. Spiral Backtracking](#113-our-approach-vs-spiral-backtracking)
+    - [11.4 Our Approach vs. Best-First Search](#114-our-approach-vs-best-first-search)
+    - [11.5 Our Approach vs. Dancing Links (DLX — Knuth's Algorithm X)](#115-our-approach-vs-dancing-links-dlx--knuths-algorithm-x)
+    - [11.6 Overall Architectural Limits (Full Transparency)](#116-overall-architectural-limits-full-transparency)
+12. [Repository Authors](#12-repository-authors)
 
 ---
 
@@ -384,7 +391,105 @@ _(Note: `Backtracks` can exceed `Contradictions` because when every candidate at
 
 ---
 
-## 11. Repository Authors
+## 11. Comparison with Traditional Solving Methods
+
+Click **`Compare methods`** in the visualizer navigation bar (next to **`How human brain approaches`**) to open the **Search Order & Method Comparison** overlay (`assets/js/baselines.js`, `assets/js/compare-worker.js`, and `assets/js/compare-ui.js`). Choose any difficulty or board and click **`▶ Animate path`** to evaluate all 6 methods **uncapped** in parallel Web Workers (with a time-sliced async fallback when opened via `file://`), start path animation automatically with available traces, and use **`⏹ Stop`** at any time:
+
+- **Search Order (`#1 → #k`) Maps & Animated Path Overlay:** Shows the exact sequence in which cells are first visited, contrasting rigid geometric traversals (`→`, `←`, `↻`) with adaptive propagation cascades and MRV pockets.
+- **Rewrites / Thrashing Heatmap:** Highlights how many times each cell is overwritten during backtracking (1× clean passes vs. thousands/millions of blind rewrites).
+- **Quantitative Table & Memory Footprint:** Tracks deterministic work counters (placements, backtracks, guesses, deduced steps, and auxiliary allocations) with zero artificial limits.
+
+### Architectural & Verified 9×9 Benchmark Comparison (Uncapped)
+
+| Method                        | Traversal & State Model                                         | Easy (Classic) | Medium | Hard | Minimal (17 Clues) | Unsolvable Test |
+| ----------------------------- | --------------------------------------------------------------- | -------------: | -----: | ---: | -----------------: | --------------: |
+| **Our Approach**              | Bitmask + Worklist (Naked/Hidden) + MRV + 1 board / LIFO undo   | **51** (`0` bt) | **208** (`13` bt) | **556** (`71` bt) | **64** (`0` bt) | **53** (`2` bt, proved) |
+| **Standard Backtracking**     | Row-major (`R1C1 → R9C9`) trial-and-error, no propagation       | 4,208 (`4,157` bt) | 6,925 (`6,874` bt) | 1,114,771 (`1,114,711` bt) | `>11.1M` (`>2.3s`, running) | `>11.1M` (`>2.3s`, running) |
+| **Reverse Backtracking**      | Reverse (`R9C9 → R1C1`) trial-and-error, no propagation         | 1,005 (`954` bt) | 2,450 (`2,399` bt) | 169,510 (`169,450` bt) | 390,994 (`390,930` bt) | 467,321 (`467,321` bt) |
+| **Spiral Backtracking**       | Clockwise perimeter-inward spiral, no propagation               | 2,551 (`2,500` bt) | 20,614 (`20,563` bt) | `>38.1M` (`>8s`, running) | `>11.1M` (`>2.3s`, running) | `>11.1M` (`>2.3s`, running) |
+| **Best-First Search**         | Min-Heap priority queue cloning board states (`emptyCount`, MRV)| 51 (`52` clones) | 70 (`75` clones) | 1,207 (`1,215` clones) | 2,104 (`2,109` clones) | 59,537 (`59,538` clones) |
+| **Dancing Links (DLX)**       | Knuth's Algorithm X on 4-way exact-cover matrix + S-heuristic   | 51 (`817` nodes) | 129 (`933` nodes) | 308 (`1,269` nodes) | 64 (`1,469` nodes) | 47 (`1,393` nodes) |
+
+_(Counts report `placements (backtracks / aux allocations)` verified by `SudokuBaselines`. All solvers run completely uncapped in the UI until solved, proved unsolvable, or stopped by the user.)_
+
+### 11.1 Our Approach vs. Simple (Standard) Backtracking
+
+- **How Simple Backtracking Works:** Scans empty cells linearly top-to-bottom, left-to-right (`R1C1 → RNCN`), places the smallest non-conflicting value `1..N`, and steps back one cell whenever a downstream square runs out of legal options.
+- **Plus Points of Our Approach:**
+  - **Orders-of-magnitude fewer placements & backtracks:** On `9×9 Easy`, our solver finishes in **51** placements (`0` backtracks) vs. **4,208** (`4,157` backtracks); on `9×9 Hard`, **556** placements (`71` backtracks) vs. **1,114,771** (`1,114,711` backtracks — roughly **2,000×** fewer attempts); on `Minimal (17 Clues)` and `Unsolvable Test`, **64** and **53** placements vs. `>11.1M+` placements.
+  - **Propagates forced Singles immediately:** `cellQueue` and `unitQueue` fill Naked Singles and Hidden Singles anywhere on the board as soon as they appear, instead of leaving them untouched until row-major order arrives.
+  - **Tightest-first branching & fast failure:** MRV (`findBest()`) branches on cells with the fewest legal candidates (e.g., 2 options instead of 7), and dual contradiction detection aborts impossible branches immediately rather than cascading blindly down rows.
+- **Negative Points / Trade-offs of Our Approach:**
+  - **Higher implementation & state-maintenance complexity:** Simple Backtracking can be written in ~20 lines with a single board array and recursion index. Our solver requires precomputed unit lookup caches, coordinate/band tables, generation-stamping arrays, a doubly-linked empty list, and a LIFO undo log.
+  - **Overhead on tiny or lucky linear boards:** On very small or heavily constrained grids where row-major order hits zero dead ends (for example `4×4 Hard`, where Simple Backtracking solved in **12** placements / `0` backtracks vs. our **19** placements / `1` backtrack), queue management and MRV scanning add slight overhead.
+  - **Dimension cap (`N ≤ 64`):** 64-bit integer bitmasks limit boards to `64×64`, whereas loop-based Simple Backtracking works on arbitrary `N > 64` without changing numeric types.
+
+---
+
+### 11.2 Our Approach vs. Reverse Backtracking
+
+- **How Reverse Backtracking Works:** Identical to Simple Backtracking, except it visits empty cells in reverse order from bottom-right to top-left (`RNCN → R1C1`).
+- **Plus Points of Our Approach:**
+  - **Independent of clue-layout luck:** Reverse Backtracking's performance swings dramatically based on where starting clues happen to cluster—it beats Forward Backtracking on `9×9 Hard` (**169,510** vs. **1,114,771**) because clues skew favorably, yet performs much worse on `16×16 Easy` (**6,704** vs. **2,531**). Our solver adapts dynamically to constraint density regardless of board orientation (**556** on `9×9 Hard`, **117** on `16×16 Easy`).
+  - **Avoids exponential thrashing on sparse & unsolvable puzzles:** Solves `Minimal (17 Clues)` in **64** placements (`0` backtracks) vs. **390,994** (`390,930` backtracks), and proves `Unsolvable Test` in **53** placements (`2` backtracks) vs. **467,321** (`467,321` backtracks).
+- **Negative Points / Trade-offs of Our Approach:**
+  - **Code & auxiliary array footprint:** Carries the same extra code complexity and `N ≤ 64` bitmask ceiling compared to a trivial reverse loop.
+  - **Pathological lucky-order edge case:** On a puzzle specifically constructed to force a unique single-path chain strictly from bottom-right to top-left, Reverse Backtracking solves linearly with zero extra queue or MRV scanning overhead.
+
+---
+
+### 11.3 Our Approach vs. Spiral Backtracking
+
+- **How Spiral Backtracking Works:** Visits empty cells along a fixed clockwise perimeter-inward spiral (`top edge → right edge → bottom edge → left edge`, shrinking inward layer by layer).
+- **Plus Points of Our Approach:**
+  - **Follows logical unit dependencies instead of geometric paths:** Cells along a perimeter ring often belong to weakly coupled boxes/rows/columns, allowing invalid guesses to wrap far around the border before contradicting in an interior box. As a result, Spiral Backtracking took **20,614** placements on `9×9 Medium` (vs. our **208**) and exceeded **38.1M+** placements in `8 s` without finishing on `9×9 Hard` (vs. our **556**).
+  - **Targeted peer ripple (`enqueuePeers`):** Every placement immediately re-evaluates only the directly interacting peers and 3 affected units rather than marching blindly along a geometric loop.
+- **Negative Points / Trade-offs of Our Approach:**
+  - **Requires precomputed topology tables:** Spiral Backtracking only needs a static list of cell coordinates and simple validity checks, whereas our solver builds `unitCellsCache` and `rowBoxBand`/`colBoxBand` tables upfront.
+  - **Non-sequential traversal pattern:** Because MRV + worklist propagation jumps dynamically across units, its execution path is harder to predict statically without the visual step trace, whereas a spiral order is visually fixed.
+
+---
+
+### 11.4 Our Approach vs. Best-First Search
+
+- **How Best-First Search Works:** Maintains a Min-Heap priority queue of partial board states scored by heuristic cost (remaining empty cells, tie-broken by MRV candidate count), repeatedly popping the best-scoring frontier board and cloning a child state for each legal candidate.
+- **Plus Points of Our Approach:**
+  - **Zero board cloning (`O(depth)` vs. `O(frontier)` memory):** Best-First Search clones board and bitmask arrays on every expanded branch (**59,538** cloned boards on `9×9 Unsolvable Test`, **73,159** clones on `16×16 Hard`, and `>815k` clones in `1.5 s` on `16×16 Medium`). Our solver mutates **1 single board** in place and restores cells in `O(1)` via the LIFO undo log (`0` board clones).
+  - **Unit-level Hidden Singles (`seenOnce & ~seenTwice`):** Best-First without unit scans misses Hidden Singles, causing **2,104** placements (`239` backtracks) on `Minimal (17 Clues)` vs. our **64** (`0` backtracks), and **59,537** placements on `Unsolvable Test` vs. our **53**.
+- **Negative Points / Trade-offs of Our Approach:**
+  - **Committed DFS branch vs. global frontier switching:** Because recursive DFS stays inside its chosen branch until a contradiction occurs, an unlucky initial MRV guess can occasionally take more placements than a priority-queue frontier jump—for example, on `9×9 Medium`, Best-First happened to branch favorably in **70** placements (`1` backtrack, `75` clones) vs. our **208** placements (`13` backtracks, `0` clones).
+  - **Note on augmentation:** Best-First could also run Naked/Hidden propagation inside each node before pushing to the heap, which would reduce its placement count, though it would still incur priority-queue and state-cloning memory overhead relative to our LIFO undo log.
+
+---
+
+### 11.5 Our Approach vs. Dancing Links (DLX — Knuth's Algorithm X)
+
+- **How Dancing Links Works:** Converts `N×N` Sudoku into an Exact Cover binary matrix with `4N²` constraint columns (cell, row-digit, col-digit, box-digit) and candidate rows linked in a 4-way circular doubly-linked toroidal mesh, using Algorithm X with the **S-heuristic** (always select the uncovered column with fewest `1`s).
+- **Plus Points of Our Approach:**
+  - **Zero Exact Cover matrix construction & lower memory footprint:** DLX allocates and relinks a 4-way pointer graph (**817–1,469** active nodes on `9×9`, **3,865–3,881** nodes on `16×16`, scaling toward `4N³` nodes on sparse large boards). Our solver stores only `3N` bitmasks and compact flat primitive arrays, giving minimal memory overhead and clean scaling up to `64×64`.
+  - **Domain-native, human-readable deductions:** DLX reduces all reasoning to abstract matrix column cover/uncover steps, whereas our solver directly identifies **Naked Singles**, **Hidden Singles**, **MRV Guesses**, and **Unit Contradictions** in human Sudoku terms.
+  - **Targeted unit worklist vs. column scanning:** When `minS > 1`, DLX scans uncovered columns across the `4N²` header ring, whereas our `cellQueue`/`unitQueue` re-checks only peers/units touched by recent placements.
+- **Negative Points / Trade-offs of Our Approach:**
+  - **DLX branches less on deep/hard puzzles:** Because DLX's S-heuristic evaluates *all 4 constraint types uniformly* (Cell, Row-Value, Col-Value, Box-Value), it automatically branches on a digit restricted to 2 cells inside a unit (bi-location unit branching) even when every empty cell still has 3+ candidates. Our solver uses **cell-only MRV**, so DLX consistently achieves fewer placements and backtracks on deep-branching puzzles:
+    - `9×9 Hard`: DLX **308** placements (`27` backtracks, `35` guesses) vs. our **556** placements (`71` backtracks, `81` guesses).
+    - `9×9 Unsolvable Test`: DLX **47** placements (`1` backtrack) vs. our **53** placements (`2` backtracks).
+    - `16×16 Hard`: DLX **158** placements (`2` backtracks, `19` guesses) vs. our **248** placements (`50` backtracks, `68` guesses).
+  - **Generality beyond standard Sudoku:** DLX generalizes effortlessly to Sudoku variants (X-Sudoku diagonals, Killer cages, irregular regions) or unrelated Exact Cover problems simply by adding/removing matrix columns, whereas our bitmask engine is specialized for standard rectangular-box `N×N` grids.
+
+---
+
+### 11.6 Overall Architectural Limits (Full Transparency)
+
+Even against our own design goals, the current solver has clear, intentional boundaries worth noting:
+
+1. **No intermediate/advanced human rules:** Implements Naked Singles and Hidden Singles only—not Naked/Hidden Pairs/Triples, Locked Candidates (Pointing/Claiming), X-Wing, or coloring—so puzzles needing those techniques fall back to MRV guessing.
+2. **Cell-MRV only:** Branches on the empty cell with the fewest candidates rather than choosing between cell-MRV and unit-bi-location branching (where DLX holds an edge on hard boards).
+3. **MRV tie-breaking sensitivity:** When multiple empty cells tie at minimum candidate count (e.g., `2` candidates), `findBest()` picks the first tie in the live empty list rather than applying a secondary degree heuristic.
+4. **Board size & concurrency limits:** 64-bit bitmasks cap board dimension at `N ≤ 64` (`boxRows × boxCols ≤ 64`), and a solver instance mutates internal state sequentially (not thread-safe for concurrent `solve()` calls on the same instance).
+
+---
+
+## 12. Repository Authors
 
 ### Authors & Research Team
 

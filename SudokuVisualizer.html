@@ -12,10 +12,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="assets/css/visualizer.css?v=20261126">
-  <script src="assets/js/solver.js?v=20261126" defer></script>
-  <script src="assets/js/puzzles.js?v=20261126" defer></script>
-  <script src="assets/js/visualizer.js?v=20261126" defer></script>
+  <link rel="stylesheet" href="assets/css/visualizer.css?v=20261201g">
+  <script src="assets/js/solver.js?v=20261201g" defer></script>
+  <script src="assets/js/puzzles.js?v=20261201g" defer></script>
+  <script src="assets/js/baselines.js?v=20261201g" defer></script>
+  <script src="assets/js/visualizer.js?v=20261201g" defer></script>
+  <script src="assets/js/compare-ui.js?v=20261201g" defer></script>
 </head>
 
 <body>
@@ -51,6 +53,13 @@
             <path d="M6.4 12.6h3.2M6.9 14.3h2.2"/>
           </svg>
           <span>How human brain approaches</span>
+        </button>
+        <button class="nav-center-link" id="btn-compare-methods">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 13V8.5M6.2 13V4.5M9.8 13V6.8M13.5 13V2.8"/>
+            <path d="M1.8 13h12.4"/>
+          </svg>
+          <span>Compare methods</span>
         </button>
       </nav>
 
@@ -562,6 +571,87 @@
 
       <div class="modal-actions">
         <button class="btn-hero-solid" id="human-brain-ok">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Search Order & Method Comparison Modal (Idea C) -->
+  <div class="modal-backdrop" id="compare-modal">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">Search Order &amp; Method Comparison</h2>
+          <p class="modal-sub" id="compare-modal-sub">
+            Visual search-path overlay &amp; live telemetry comparing traditional solvers against our approach
+          </p>
+        </div>
+        <button class="modal-close-btn" id="compare-modal-close" aria-label="Close comparison">✕</button>
+      </div>
+
+      <div class="compare-toolbar">
+        <div class="compare-puzzle-bar">
+          <span class="compare-active-label" id="compare-active-badge">Active: Easy (Classic) · 9×9</span>
+          <div class="compare-preset-pills" id="compare-preset-pills">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <div class="compare-controls-bar">
+          <div class="compare-seg-group" role="tablist" aria-label="Overlay visualization mode">
+            <button class="compare-seg-btn active" id="btn-mode-order" data-mode="order" role="tab" aria-selected="true">
+              Search order (#1 → #k)
+            </button>
+            <button class="compare-seg-btn" id="btn-mode-touches" data-mode="touches" role="tab" aria-selected="false">
+              Rewrites heatmap
+            </button>
+          </div>
+
+          <button class="btn-control btn-control-play compare-anim-btn" id="btn-compare-animate" title="Evaluate all 6 solving methods and animate their paths">
+            ▶ Animate path
+          </button>
+          <button class="btn-control compare-stop-btn" id="btn-compare-stop" style="display:none;" title="Stop currently running solvers">
+            ⏹ Stop
+          </button>
+          <span class="compare-status-pill" id="compare-run-status">Ready · click Animate path</span>
+        </div>
+      </div>
+
+      <div class="compare-legend-strip" id="compare-legend-strip">
+        <!-- Populated dynamically for Order vs Rewrites mode -->
+      </div>
+
+      <div class="compare-maps-grid" id="compare-maps-grid">
+        <!-- 6 method cards populated via JS -->
+      </div>
+
+      <div class="modal-section-heading" style="margin-top: 1.25rem;">Quantitative Comparison on This Puzzle</div>
+      <div class="compare-table-scroll">
+        <table class="compare-table" id="compare-table">
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Outcome</th>
+              <th>Placements</th>
+              <th>Backtracks</th>
+              <th>Guesses</th>
+              <th>Deduced</th>
+              <th>Memory Model</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="compare-table-body">
+            <!-- Populated via JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="readme-callout compare-takeaway-box" id="compare-takeaway">
+        <!-- Populated dynamically with puzzle-specific insights & fair trade-offs -->
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-hero-outline" id="compare-sync-board" style="display:none;">Load this puzzle on main board</button>
+        <button class="btn-hero-solid" id="compare-modal-ok">Done</button>
       </div>
     </div>
   </div>
