@@ -7,7 +7,7 @@
 /* global importScripts, SudokuBaselines */
 'use strict';
 
-importScripts('solver.js?v=20261201g', 'baselines.js?v=20261201g');
+importScripts('solver.js?v=20261201i', 'baselines.js?v=20261201i');
 
 self.onmessage = function (e) {
   const msg = e.data;

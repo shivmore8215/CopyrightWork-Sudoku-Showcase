@@ -299,7 +299,7 @@
       let worker;
       let receivedMessage = false;
       try {
-        worker = new Worker('assets/js/compare-worker.js?v=20261201g');
+        worker = new Worker('assets/js/compare-worker.js?v=20261201i');
       } catch {
         startMethodFallback(runId, idx, spec, board, boxRows, boxCols);
         return;
@@ -993,86 +993,120 @@
 
   const METHOD_COMPARISON_INFO = {
     ours: {
-      title: 'Why Our Approach Combines Speed, Low Memory & Human-Readable Logic',
-      howLabel: 'Core Architecture',
-      how: 'Encodes all N candidates per row, column, and box in 3N 64-bit integer bitmasks (supporting up to N = 64). Drains cell-level Naked Singles (cellQueue) and unit-level Hidden Singles (unitQueue via seenOnce & ~seenTwice) to a fixed point, then branches via Minimum Remaining Values (MRV) over a doubly-linked empty list.',
-      limitLabel: 'Memory & Undo Design',
-      limitation: 'Never clones the board or builds a pointer graph. All deductions during a branch are pushed as packed primitive indices into a small LIFO undo log and restored in reverse order in O(1) per cell—keeping memory at O(depth) across a single mutable board.',
-      advantageLabel: 'Why It Outperforms Traditional Methods',
-      advantage: 'Eliminates blind guessing on forced digits, detects both cell-empty and unit-missing-digit contradictions immediately, inspects only affected peers/units via generation-stamped queues, and provides transparent step-by-step logic.'
+      title: 'Our Approach — Bitmask Ripple + MRV + LIFO',
+      pattern: '⚡ 3N Bitmasks → cellQueue ⇄ unitQueue → MRV → LIFO Undo',
+      pros: [
+        '0 board clones & 0 pointer graph (1 mutable board + LIFO indices).',
+        'Fills Naked & Hidden Singles (seenOnce & ~seenTwice) immediately.',
+        'Dual fail-fast checks catch cell & unit contradictions at once.'
+      ],
+      cons: [
+        'No Pairs/Triples/X-Wing rules; falls back to MRV guessing after Singles.',
+        'Bitmasks cap grid dimension at N ≤ 64 (64×64).'
+      ]
     },
     'backtrack-forward': {
-      title: 'How Our Approach Improves Over Standard Backtracking',
-      howLabel: 'How Standard Backtracking Works',
-      how: 'Visits empty squares strictly top-to-bottom, left-to-right (R1C1 → RNCN), testing legal values 1..N at each cell and rewinding step-by-step whenever a downstream square runs out of valid digits.',
-      limitLabel: 'Main Bottleneck',
-      limitation: 'Blindly ignores obvious forced placements elsewhere on the grid. An incorrect guess in Row 1 can cascade through dozens of cells before failing rows later—causing exponential backtracking and thousands to millions of rewrites on early squares.',
-      advantageLabel: 'How Our Approach Is Better',
-      advantage: 'Replaces fixed top-left scanning with worklist propagation (filling Naked & Hidden Singles immediately across the board) and MRV selection (always branching on the tightest 2-option cell instead of a 7-option corner cell), while dual contradiction checks catch dead ends immediately.'
+      title: 'Our Approach vs. Standard Backtracking',
+      pattern: 'Standard: R1C1 → R2C1 → … → RNCN  |  Ours: Forced Singles → MRV',
+      pros: [
+        'Eliminates blind row scanning (~2,000× fewer attempts on 9×9 Hard).',
+        'MRV branches on tight 2-option cells instead of upper-left corners.'
+      ],
+      cons: [
+        'More machinery than ~20-line loop recursion.',
+        'Tiny lucky boards (e.g. 4×4 Hard: 12 vs 19 steps) need less setup.'
+      ]
     },
     'backtrack-reverse': {
-      title: 'How Our Approach Improves Over Reverse Backtracking',
-      howLabel: 'How Reverse Backtracking Works',
-      how: 'Uses the same trial-and-error backtracking mechanics as Standard Backtracking, but scans empty squares in reverse from bottom-right to top-left (RNCN → R1C1).',
-      limitLabel: 'Main Bottleneck',
-      limitation: 'Performance depends purely on clue-layout luck: if a puzzle has dense clues near the bottom-right, Reverse BT beats Forward BT; if clues sit near the top-left (such as 16×16 Easy), it performs far worse. Without propagation or MRV, it still suffers exponential thrashing on hard boards.',
-      advantageLabel: 'How Our Approach Is Better',
-      advantage: 'Adapts dynamically to constraint density regardless of puzzle orientation or where starting clues sit. Bitmask propagation and MRV chase information flow rather than fixed grid coordinates.'
+      title: 'Our Approach vs. Reverse Backtracking',
+      pattern: 'Reverse: RNCN → … → R1C1  |  Ours: Clue-density driven',
+      pros: [
+        'Immune to clue-layout skew (Reverse loses badly on 16×16 Easy).',
+        'Avoids 390k–467k-step blowups on Minimal & Unsolvable puzzles.'
+      ],
+      cons: [
+        'Higher constant-factor setup & N ≤ 64 bitmask limit.',
+        'Bottom-up forced chains can finish linearly in Reverse with less code.'
+      ]
     },
     'backtrack-spiral': {
-      title: 'How Our Approach Improves Over Spiral Backtracking',
-      howLabel: 'How Spiral Backtracking Works',
-      how: 'Traverses empty squares along a fixed clockwise perimeter-inward spiral (top edge → right edge → bottom edge → left edge, layer by layer toward the center), trying values 1..N without propagation.',
-      limitLabel: 'Main Bottleneck',
-      limitation: 'A geometric spiral ignores Sudoku’s unit structure. Early perimeter cells often interact weakly across separate boxes, allowing bad assumptions to travel far around the ring before colliding in inner units—producing massive thrashing (millions of attempts on Hard boards).',
-      advantageLabel: 'How Our Approach Is Better',
-      advantage: 'Whenever our solver fills a cell, enqueuePeers() jumps directly to that cell’s interacting row, column, and box peers plus its 3 units—propagating constraints along actual logical dependencies rather than a blind geometric loop.'
+      title: 'Our Approach vs. Spiral Backtracking',
+      pattern: 'Spiral: ↻ Border ring inward  |  Ours: Interacting peer ripple',
+      pros: [
+        'Follows logical unit couplings, avoiding 38M+ border-loop thrashing.',
+        'enqueuePeers() jumps straight to conflicting row/col/box neighbors.'
+      ],
+      cons: [
+        'Needs precomputed unit & band lookup tables upfront.',
+        'Adaptive MRV jumps are less visually uniform than a fixed spiral.'
+      ]
     },
     'best-first': {
-      title: 'How Our Approach Improves Over Best-First Search',
-      howLabel: 'How Best-First Search Works',
-      how: 'Maintains a Min-Heap priority queue of partial board states scored by heuristic cost (fewest remaining empty cells, tie-broken by tightest MRV cell), popping the best-ranked board and cloning a child board state for each candidate digit.',
-      limitLabel: 'Main Bottleneck',
-      limitation: 'Two major weaknesses: (1) High memory & allocation overhead from cloning board and mask arrays into the heap (tens of thousands of clones on unsolvable or 16×16 boards); (2) Without unit-level Hidden Singles and worklist propagation, it still branches where a single unit scan would deduce the digit directly.',
-      advantageLabel: 'How Our Approach Is Better',
-      advantage: 'Mutates 1 single board in place using an O(1) LIFO undo log (0 cloned boards, O(depth) memory) and runs seenOnce & ~seenTwice Hidden Single detection inside unitQueue—cutting Unsolvable Test from 59,537 attempts (59,538 clones) down to 53 attempts (0 clones).'
+      title: 'Our Approach vs. Best-First Search',
+      pattern: 'Best-First: Min-Heap [Cloned Boards]  |  Ours: 1 Board + LIFO',
+      pros: [
+        '0 cloned boards vs tens of thousands of heap clones (O(depth) RAM).',
+        'Hidden Single unit scans crush Minimal (64 vs 2,104) & Unsolvable (53 vs 59.5k).'
+      ],
+      cons: [
+        'Committed DFS branch can trail a lucky frontier jump (e.g. Medium: 208 vs 70).',
+        'Best-First could also add propagation per node (still needs cloning).'
+      ]
     },
     'dancing-links': {
-      title: 'Our Approach vs. Dancing Links (Knuth’s Algorithm X)',
-      howLabel: 'How Dancing Links (DLX) Works',
-      how: 'Converts N×N Sudoku into an Exact Cover matrix with 4N² constraint columns (cell, row-digit, col-digit, box-digit) and candidate rows wired in a 4-way circular doubly-linked toroidal mesh. Uses the S-heuristic to cover the column with fewest 1s.',
-      limitLabel: 'Fair Trade-off & Matrix Overhead',
-      limitation: 'DLX is fast in raw search branching because size-1 columns naturally capture both Naked and Hidden Singles. However, it must build and maintain a 4-way pointer graph of hundreds to thousands of nodes (817–1,469 active nodes on 9×9, 3,865+ on 16×16, scaling toward 4N³) and operates on abstract matrix columns.',
-      advantageLabel: 'How Our Approach Improves On It',
-      advantage: 'Achieves comparable pruning with zero pointer-matrix construction—using only 3N 64-bit bitmasks and flat primitive arrays, scaling cleanly up to 64×64 boards, checking only touched units via generation-stamped queues, and emitting human-readable Naked/Hidden Single reasoning.'
+      title: 'Our Approach vs. Dancing Links (DLX)',
+      pattern: 'DLX: 4N²×N³ 4-Way Torus (S-heuristic)  |  Ours: 3N Bitmasks',
+      pros: [
+        'Zero 4-way pointer matrix (27 bitmasks vs 817–3,881+ DLX nodes).',
+        'Human-readable Naked/Hidden Single trace instead of matrix covers.'
+      ],
+      cons: [
+        'DLX branches fewer steps on deep Hard boards (308 vs 556) via unit bi-location.',
+        'DLX generalizes directly to Killer/X-Sudoku/Exact Cover variants.'
+      ]
     }
   };
 
   function buildLiveDetailNote(res, ours) {
     if (!currentCompare || res.ready) {
-      return 'Click <strong>▶ Animate path</strong> above to evaluate and compare live metrics on this puzzle.';
+      return '<span class="cmp-live-pill">Ready</span><span>Click <strong>▶ Animate path</strong> above to evaluate live numbers.</span>';
     }
     if (res.running) {
-      return `Currently running uncapped (${res.attempts.toLocaleString()} attempts so far, ${formatTime(res.elapsedMs)}).`;
+      return `<span class="cmp-live-pill">Running</span><span>${res.attempts.toLocaleString()} attempts · ${formatTime(res.elapsedMs)}</span>`;
     }
     if (!res.valid) {
-      return 'Both solvers rejected duplicate starting clues upfront in a single O(N²) pass (0 search steps).';
+      return '<span class="cmp-live-pill">0 steps</span><span>Invalid clues caught upfront in one O(N²) pass.</span>';
     }
     if (res.id === 'ours') {
-      return `On this puzzle: solved/evaluated in <strong>${res.attempts.toLocaleString()}</strong> placements, <strong>${res.backtracks.toLocaleString()}</strong> backtracks, <strong>${res.deductions.toLocaleString()}</strong> deterministic single deductions, and <strong>0</strong> board clones (${formatTime(res.elapsedMs)}).`;
+      return `
+        <span class="cmp-live-pill">${res.attempts.toLocaleString()} placements</span>
+        <span class="cmp-live-pill">${res.deductions.toLocaleString()} deduced singles</span>
+        <span class="cmp-live-pill">0 clones · ${formatTime(res.elapsedMs)}</span>
+      `;
     }
-    const mult = ours.attempts > 0 ? (res.attempts / ours.attempts).toFixed(1) : '—';
     if (res.id === 'best-first') {
-      const cmpPhrase = res.attempts > ours.attempts
-        ? `used <strong>${res.attempts.toLocaleString()}</strong> placements (<strong>${mult}×</strong> more than Our Approach’s <strong>${ours.attempts.toLocaleString()}</strong>)`
-        : `took a fortunate branch in <strong>${res.attempts.toLocaleString()}</strong> placements`;
-      return `On this puzzle: Best-First ${cmpPhrase}, but cloned <strong>${res.auxObjects.toLocaleString()}</strong> board states into heap memory—whereas Our Approach used <strong>0 board clones</strong> (single board + LIFO undo).`;
+      const ratioPill = res.attempts > ours.attempts && ours.attempts > 0
+        ? `<span class="cmp-live-pill">${(res.attempts / ours.attempts).toFixed(1)}× more steps</span>`
+        : `<span class="cmp-live-pill">${res.attempts.toLocaleString()} vs ${ours.attempts.toLocaleString()} steps</span>`;
+      return `
+        ${ratioPill}
+        <span class="cmp-live-pill">${res.auxObjects.toLocaleString()} board clones vs 0</span>
+        <span class="cmp-live-pill">${res.maxTouches.toLocaleString()}× vs ${ours.maxTouches.toLocaleString()}× max rewrite</span>
+      `;
     }
     if (res.id === 'dancing-links') {
-      return `On this puzzle: DLX needed <strong>${res.attempts.toLocaleString()}</strong> placements by allocating a <strong>${res.auxObjects.toLocaleString()}-node</strong> 4-way matrix, while Our Approach achieved <strong>${ours.attempts.toLocaleString()}</strong> placements using only <strong>${3 * currentCompare.geo.n}</strong> bitmasks and <strong>0</strong> matrix nodes.`;
+      return `
+        <span class="cmp-live-pill">${res.attempts.toLocaleString()} vs ${ours.attempts.toLocaleString()} steps</span>
+        <span class="cmp-live-pill">${res.auxObjects.toLocaleString()} matrix nodes vs ${3 * currentCompare.geo.n} bitmasks</span>
+        <span class="cmp-live-pill">${formatTime(res.elapsedMs)} vs ${formatTime(ours.elapsedMs)}</span>
+      `;
     }
-    const stopTag = res.stopped ? ' (stopped manually before completion)' : '';
-    return `On this puzzle${stopTag}: tried <strong>${res.attempts.toLocaleString()}</strong> placements (<strong>${mult}×</strong> more than Our Approach’s <strong>${ours.attempts.toLocaleString()}</strong>) with <strong>${res.maxTouches.toLocaleString()}×</strong> peak rewrites on one cell vs. Our Approach’s <strong>${ours.maxTouches.toLocaleString()}×</strong>.`;
+    const mult = ours.attempts > 0 ? `${(res.attempts / ours.attempts).toFixed(1)}×` : '—';
+    return `
+      <span class="cmp-live-pill">${res.attempts.toLocaleString()} vs ${ours.attempts.toLocaleString()} (${mult})</span>
+      <span class="cmp-live-pill">${res.maxTouches.toLocaleString()}× vs ${ours.maxTouches.toLocaleString()}× max rewrite</span>
+      <span class="cmp-live-pill">${res.stopped ? 'Stopped manually' : formatTime(res.elapsedMs)}</span>
+    `;
   }
 
   function buildInitialTable() {
@@ -1084,6 +1118,8 @@
     currentCompare.results.forEach(res => {
       const info = METHOD_COMPARISON_INFO[res.id] || {};
       const isExpanded = expandedInfoIds.has(res.id);
+      const prosHtml = (info.pros || []).map(p => `<li>${escHtml(p)}</li>`).join('');
+      const consHtml = (info.cons || []).map(c => `<li>${escHtml(c)}</li>`).join('');
 
       const tr = document.createElement('tr');
       if (res.id === 'ours') tr.className = 'cmp-row-ours';
@@ -1096,7 +1132,7 @@
               class="cmp-info-btn"
               aria-expanded="${isExpanded ? 'true' : 'false'}"
               aria-label="Explain ${escHtml(res.name)}"
-              title="Click for detailed explanation of how Our Approach improves on ${escHtml(res.shortName)}"
+              title="Compare ${escHtml(res.shortName)} vs. Our Approach (Pros & Trade-offs)"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="8" cy="8" r="6.2"/>
@@ -1106,7 +1142,7 @@
             </button>
             <div class="cmp-td-method-copy">
               <div class="cmp-td-method">${escHtml(res.name)}</div>
-              <div class="cmp-td-tag">${escHtml(res.tagline)}</div>
+              <div class="cmp-td-tag">${escHtml(res.orderHint)}</div>
             </div>
           </div>
         </td>
@@ -1134,18 +1170,15 @@
               <span class="cmp-detail-title">${escHtml(info.title || res.name)}</span>
               <button type="button" class="cmp-detail-close" aria-label="Close explanation">✕</button>
             </div>
+            <div class="cmp-detail-pattern">${escHtml(info.pattern || res.orderHint)}</div>
             <div class="cmp-detail-grid">
-              <div class="cmp-detail-col">
-                <div class="cmp-detail-label">${escHtml(info.howLabel || 'Mechanism')}</div>
-                <div class="cmp-detail-text">${escHtml(info.how || '')}</div>
-              </div>
-              <div class="cmp-detail-col">
-                <div class="cmp-detail-label">${escHtml(info.limitLabel || 'Trade-off')}</div>
-                <div class="cmp-detail-text">${escHtml(info.limitation || '')}</div>
-              </div>
               <div class="cmp-detail-col cmp-detail-col-ours">
-                <div class="cmp-detail-label">${escHtml(info.advantageLabel || 'Improvement')}</div>
-                <div class="cmp-detail-text">${escHtml(info.advantage || '')}</div>
+                <div class="cmp-detail-label">Plus Points (Our Approach)</div>
+                <ul class="cmp-detail-list">${prosHtml}</ul>
+              </div>
+              <div class="cmp-detail-col cmp-detail-col-con">
+                <div class="cmp-detail-label">Honest Trade-offs (Negatives)</div>
+                <ul class="cmp-detail-list">${consHtml}</ul>
               </div>
             </div>
             <div class="cmp-detail-live"></div>
@@ -1276,25 +1309,42 @@
     const maxBlindTouch = Math.max(...blindList.map(r => r.maxTouches));
     const ratio = ours.attempts > 0 ? (maxBlindAttempts / ours.attempts).toFixed(1) : '1.0';
 
-    const blindNote = activeBlind.length > 0
-      ? `Fixed-order backtracking is running completely <strong>uncapped</strong> (${activeBlind.length} still running or manually stopped) — already exceeding <strong>${maxBlindAttempts.toLocaleString()}</strong> placements (<strong>${ratio}×</strong> Our Approach's <strong>${ours.attempts.toLocaleString()}</strong>) with up to <strong>${maxBlindTouch.toLocaleString()}×</strong> rewrites on a single cell. Use <strong>⏹ Stop</strong> whenever you've seen enough.`
-      : `All 3 fixed-order backtrackers finished uncapped, requiring up to <strong>${maxBlindAttempts.toLocaleString()}</strong> placements (<strong>${ratio}×</strong> more than Our Approach's <strong>${ours.attempts.toLocaleString()}</strong>) and rewriting individual cells up to <strong>${maxBlindTouch.toLocaleString()}×</strong>.`;
+    const blindVal = activeBlind.length > 0
+      ? `>${formatCompactCount(maxBlindAttempts)} vs ${ours.attempts.toLocaleString()}`
+      : `${ratio}× fewer steps`;
+    const blindSub = activeBlind.length > 0
+      ? `${activeBlind.length} blind method${activeBlind.length > 1 ? 's' : ''} still running · max ${formatCompactCount(maxBlindTouch)}× rewrites`
+      : `Max ${formatCompactCount(maxBlindTouch)}× rewrites on one cell vs ${ours.maxTouches}×`;
 
-    const bfsNote = bfs.running || bfs.stopped
-      ? `<strong>Best-First Search</strong> ${bfs.running ? 'is still cloning states' : 'was stopped after cloning'} <strong>${bfs.auxObjects.toLocaleString()}</strong> full board states (<strong>${bfs.attempts.toLocaleString()}</strong> attempts) in its Min-Heap, whereas Our Approach already finished with <strong>0 clones</strong>.`
-      : `<strong>Best-First Search</strong> allocated <strong>${bfs.auxObjects.toLocaleString()}</strong> cloned board states in a Min-Heap (${bfs.attempts.toLocaleString()} attempts), whereas Our Approach mutates <strong>1 board</strong> via LIFO undo (0 clones).`;
+    const bfsVal = `0 vs ${formatCompactCount(bfs.auxObjects)} clones`;
+    const bfsSub = bfs.running
+      ? `Min-Heap still cloning boards (${formatCompactCount(bfs.attempts)} steps)`
+      : `${bfs.attempts.toLocaleString()} steps · Heap cloning vs LIFO undo`;
 
-    const dlxNote = dlx.running || dlx.stopped
-      ? `<strong>Dancing Links (DLX)</strong> allocated <strong>${dlx.auxObjects.toLocaleString()}</strong> 4-way pointer nodes.`
-      : `<strong>Dancing Links (DLX)</strong> matches forced singles well (${dlx.attempts.toLocaleString()} attempts) via its S-heuristic, but constructs a 4-way matrix of <strong>${dlx.auxObjects.toLocaleString()} pointer nodes</strong>—whereas Our Approach uses only <strong>${3 * n}</strong> bitmasks, an O(1) empty-cell list, and produces human-readable Naked/Hidden single steps.`;
+    const dlxVal = `${3 * n} masks vs ${formatCompactCount(dlx.auxObjects)} nodes`;
+    const dlxSub = dlx.running
+      ? `4-way exact-cover matrix running`
+      : `DLX: ${dlx.attempts.toLocaleString()} vs Ours: ${ours.attempts.toLocaleString()} steps (readable Singles)`;
 
     box.innerHTML = `
       <div class="readme-callout-body">
-        <div class="readme-callout-title">What This Uncapped Comparison Reveals (${escHtml(currentCtx.meta.name)} · ${n}×${n})</div>
-        <div class="readme-callout-desc">
-          • ${blindNote}<br>
-          • ${bfsNote}<br>
-          • ${dlxNote}
+        <div class="readme-callout-title">Scorecard Snapshot (${escHtml(currentCtx.meta.name)} · ${n}×${n})</div>
+        <div class="compare-kpi-grid">
+          <div class="compare-kpi-card">
+            <div class="compare-kpi-label">vs. Fixed Backtracking</div>
+            <div class="compare-kpi-val">${blindVal}</div>
+            <div class="compare-kpi-sub">${blindSub}</div>
+          </div>
+          <div class="compare-kpi-card">
+            <div class="compare-kpi-label">vs. Best-First Search</div>
+            <div class="compare-kpi-val">${bfsVal}</div>
+            <div class="compare-kpi-sub">${bfsSub}</div>
+          </div>
+          <div class="compare-kpi-card">
+            <div class="compare-kpi-label">vs. Dancing Links (DLX)</div>
+            <div class="compare-kpi-val">${dlxVal}</div>
+            <div class="compare-kpi-sub">${dlxSub}</div>
+          </div>
         </div>
       </div>
     `;
