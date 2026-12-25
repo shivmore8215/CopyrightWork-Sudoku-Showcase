@@ -33,7 +33,7 @@
   let editBoard = new Int32Array(currentN * currentN);
   let editTypedFresh = false;
   let loadedStr = '';
-  let currentPuzzleMeta = PUZZLES_BY_SIZE['3x3'][0];
+  let currentPuzzleMeta = PUZZLES_BY_SIZE['3x3'].find(p => p.name === 'Medium') || PUZZLES_BY_SIZE['3x3'][1];
   let noticeTimer = null;
 
   const $ = id => document.getElementById(id);
@@ -1219,7 +1219,10 @@
   });
 
   /* ═══════════════════════════════════════════════════════════════════
-     INITIAL BOOTSTRAP (Default 9x9 -> Easy Classic)
+     INITIAL BOOTSTRAP (Default 9x9 -> Medium)
   ═══════════════════════════════════════════════════════════════════ */
-  setBoardSize(3, 3, { autoLoadFirst: true });
+  const defaultPuzzle = PUZZLES_BY_SIZE['3x3'].find(p => p.name === 'Medium') || PUZZLES_BY_SIZE['3x3'][1];
+  setBoardSize(3, 3, { autoLoadFirst: false });
+  loadAndSolve(defaultPuzzle.str, defaultPuzzle);
+  buildPuzzleDropdown();
 })();
