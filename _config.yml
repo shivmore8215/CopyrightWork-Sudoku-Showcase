@@ -1,0 +1,24 @@
+theme: jekyll-theme-primer
+title: Generic Sudoku Solver & Interactive Visualizer
+description: >-
+  Generic N×N Sudoku solver (up to 64×64) using 64-bit candidate bitmasks,
+  worklist constraint propagation, MRV branching, LIFO undo, and live
+  6-method algorithm benchmarks.
+url: "https://shivmore8215.github.io"
+baseurl: "/CopyrightWork-Sudoku-Showcase"
+
+author:
+  name: Shivraj Vijay More, Dhanalakshmi Shrimant Kare, Nivedita Sanjay Pawar
+
+twitter:
+  card: summary_large_image
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      image:
+        path: /assets/images/SudokuVisualizer.png
+        width: 1300
+        height: 918
+        alt: Generic Sudoku Solver Visualizer showing 9×9 board, step explanations, solver statistics, and call stack

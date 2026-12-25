@@ -1,0 +1,55 @@
+# Generic Sudoku Solver & Interactive Visualizer — The Art of Logic
+
+> Generic N×N Sudoku solver (supporting any rectangular sub-grid R×C where N = R×C ≤ 64) powered by 64-bit candidate bitmasks, worklist constraint propagation (Naked Singles & seenOnce/seenTwice Hidden Singles), Minimum Remaining Values (MRV), fail-fast contradiction detection, and an O(1) LIFO undo log, paired with an interactive multi-size step-by-step visualizer and live 6-method algorithm comparison suite.
+
+## Live Pages
+- [Walkthrough, Diagrams & Benchmarks (Home)](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/): Complete plain-English walkthrough with 10 custom trace diagrams, 11 core algorithmic optimizations, and uncapped benchmark tables.
+- [Interactive Sudoku Visualizer](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/SudokuVisualizer): Live step-by-step solver supporting 4×4 (2×2), 6×6 (2×3), 8×8 (2×4), 9×9 (3×3), 12×12 (3×4), 16×16 (4×4), and custom R×C dimensions up to 64×64, plus pencil marks, interactive grid editing, human-brain cognitive guide, and live 6-method Web Worker comparison.
+
+## Core Implementation & Modules
+- [SudokuSolverOptimized.java](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/SudokuSolverOptimized.java): Primary generic Java implementation using `long` 64-bit bitmasks, primitive `IntDeque`/`IntArrayList` worklists, generation-stamp deduplication, doubly linked empty-cell list, precomputed 3×N unit tables, and LIFO undo.
+- [assets/js/solver.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/solver.js): JavaScript `BigInt` mirror (`SudokuEngine`) supporting N ≤ 64 with step recording, multi-format puzzle parsing/serialization, and random puzzle generation for custom R×C sizes.
+- [assets/js/puzzles.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/puzzles.js): Curated multi-size showcase puzzles verified identically against `SudokuSolverOptimized.java`.
+- [assets/js/baselines.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/baselines.js): Resumable uncapped steppers for 6 solving methods — Our Approach, Standard Backtracking, Reverse Backtracking, Spiral Backtracking, Best-First Search (min-heap with board cloning), and Dancing Links (Knuth's Algorithm X / DLX).
+- [assets/js/compare-worker.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/compare-worker.js): Web Worker runner streaming live telemetry and search-order/rewrite heatmaps.
+- [assets/js/compare-ui.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/compare-ui.js): Comparison modal controller rendering side-by-side traversal maps, quantitative tables, and trade-offs.
+- [assets/js/visualizer.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/visualizer.js): Main visualizer UI controller, playback scrubber, multi-digit edit mode, and `localStorage` persistence.
+
+## Core Algorithmic Optimizations (11 Total)
+1. **Candidate Bitmasks:** Single 64-bit `rowUsed`, `colUsed`, `boxUsed` bitmasks (`N ≤ 64`) for O(1) candidate lookup.
+2. **Worklist Propagation:** `cellQueue` and `unitQueue` re-evaluate only peers and units affected by placements.
+3. **LIFO Undo Log:** In-place mutation with reverse-order restoration instead of cloning `int[N][N]` boards per branch.
+4. **Hidden Singles (`seenOnce` / `seenTwice`):** Detects all hidden singles and missing-digit unit contradictions in a single unit pass.
+5. **Precomputed Unit Lookups:** Static `unitCellsCache[3][N][N][2]` built once per solver instance.
+6. **Primitive Worklists & Encodings:** `IntDeque` and `IntArrayList` store packed cell/unit codes without heap boxing.
+7. **Live Empty-Cell Doubly Linked List:** Splices solved cells out/back in O(1), shrinking MRV scans to live empty cells only.
+8. **Precomputed Band & Coordinate Tables:** Eliminates repeated division/modulo operations inside hot loops.
+9. **Filled-Peer Skipping:** Filters already-solved neighbors before queueing.
+10. **Complete-Unit Early Exit:** Bypasses units where `unitUsed == fullMask`.
+11. **Generation-Stamp Deduplication:** `currentGeneration++` avoids resetting boolean visited arrays each round.
+
+## Verified Uncapped 9×9 Benchmarks (Placements)
+- **Easy (Classic):** Our Approach 51 (0 bt) | Simple BT 4,208 | Reverse BT 1,005 | Spiral BT 2,551 | Best-First 51 (52 clones) | DLX 51 (817 nodes)
+- **Medium:** Our Approach 208 (13 bt) | Simple BT 6,925 | Reverse BT 2,450 | Spiral BT 20,614 | Best-First 70 (75 clones) | DLX 129 (933 nodes)
+- **Hard:** Our Approach 556 (71 bt) | Simple BT 1,114,771 | Reverse BT 169,510 | Spiral BT >38.1M | Best-First 1,207 (1,215 clones) | DLX 308 (1,269 nodes)
+- **Minimal (17 Clues):** Our Approach 64 (0 bt) | Simple BT >11.1M | Reverse BT 390,994 | Spiral BT >11.1M | Best-First 2,104 | DLX 64 (1,469 nodes)
+- **Unsolvable Test (proved impossible):** Our Approach 53 (2 bt) | Simple BT >11.1M | Reverse BT 467,321 | Spiral BT >11.1M | Best-First 59,537 | DLX 47 (1,393 nodes)
+
+## Architecture & Visual Diagrams
+- [Visualizer Overview Screenshot](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/SudokuVisualizer.png)
+- [01 — Board Anatomy & 20 Peers](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/01-board-anatomy-and-peers.png)
+- [02 — Bitmask Candidates](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/02-bitmask-candidates.png)
+- [03 — Naked Single Example](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/03-naked-single-example.png)
+- [04 — Hidden Single Example](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/04-hidden-single-example.png)
+- [05 — Worklist Propagation Cascade](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/05-worklist-propagation.png)
+- [06 — MRV Heuristic Example](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/06-mrv-heuristic-example.png)
+- [07 — Dual Contradiction Detection](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/07-contradiction-detection.png)
+- [08 — Backtracking & LIFO Undo Log](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/08-backtracking-and-lifo-undo.png)
+- [09 — Data Structures & Optimizations](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/09-data-structures-and-optimizations.png)
+- [10 — End-to-End Solver Architecture Flowchart](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/images/10-solver-architecture-flowchart.png)
+
+## Authors & Copyright
+- **Shivraj Vijay More** — Heuristics & Search Engineer (MRV, contradiction detection, live step recorder)
+- **Dhanalakshmi Shrimant Kare** — Lead Algorithm Architect (64-bit bitmasks, doubly linked empty list, LIFO undo log, generation dedup)
+- **Nivedita Sanjay Pawar** — Constraint Specialist (seenOnce/seenTwice singles, unit lookup caches, filled-peer skipping)
+- Copyright © 2026: All Rights Reserved.
