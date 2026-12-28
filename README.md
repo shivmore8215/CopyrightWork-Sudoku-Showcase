@@ -1,32 +1,46 @@
 # Generic Sudoku Solver & Interactive Visualizer — The Art of Logic
 
-An editorial-grade, publication-ready **Sudoku Solver** and **Interactive Step-by-Step Visualizer** built around **bitmask candidate tracking**, **worklist-driven constraint propagation** (_Naked Singles_ & _Hidden Singles_), the **Minimum Remaining Values (MRV)** heuristic, **fail-fast contradiction detection**, and **LIFO-undo recursive backtracking**.
+An editorial-grade, publication-ready **Sudoku Solver** and **Interactive Step-by-Step Visualizer** built around **64-bit bitmask candidate tracking**, **worklist-driven constraint propagation** (_Naked Singles_ & _Hidden Singles_), the **Minimum Remaining Values (MRV)** heuristic, **fail-fast contradiction detection**, and **LIFO-undo recursive backtracking**.
 
-Designed to be walked through live with colleagues or studied independently — every concept below is explained **from the ground up**, with **real step-by-step examples** and **custom diagrams** pulled directly from the solver's actual execution traces.
+Designed to be walked through live or studied independently — every concept below builds **from plain-English human intuition up to bit-level execution**, backed by **real step-by-step traces** and **custom diagrams** pulled directly from the solver.
+
+> **Interactive Companion:** **[Open Live Sudoku Visualizer](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/SudokuVisualizer)** _(defaults to `9×9 Medium` · supports any `R×C` sub-grid size `4×4`, `6×6`, `9×9`, `12×12`, `16×16` up to `64×64` · includes live `Compare methods` benchmarks)_  
+> **Reference Engine:** [SudokuSolverOptimized.java](SudokuSolverOptimized.java)
+
+---
+
+### Choose Your Reading Path
+
+- **First time here?** Read the [6-Layer Strategy Overview](#how-the-solver-thinks-6-layer-strategy-overview) and [Section 1: Plain-English Basics](#1-start-here-basic-terms-explained-simply) first — no prior Sudoku coding experience needed.
+- **Exploring interactively?** Use [Visual Shortcuts & Memory Stack Symbols](#visual-shortcuts-controls--shorthand-notations) alongside the [Live Visualizer](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/SudokuVisualizer).
+- **Evaluating algorithm engineering & performance?** Jump straight to [Section 9: 11 Core Optimizations](#9-under-the-hood-all-11-core-algorithmic-optimizations) and [Section 11: Comparison with Traditional Methods](#11-comparison-with-traditional-solving-methods).
 
 ![Interactive Visualizer Reference](assets/images/SudokuVisualizer.png)
 
 ### Visual Shortcuts, Controls & Shorthand Notations
 
-Use this quick key to read every shortcut, label, and memory-stack symbol shown in the visualizer:
+Use this quick key to read every shortcut, control badge, and Call Stack symbol in the visualizer:
 
-#### Keyboard Shortcuts
+#### Keyboard & Touch Controls
 
-| Mode          | Shortcut                           | Action                                                            |
-| ------------- | ---------------------------------- | ----------------------------------------------------------------- |
-| **Playback**  | `Space`                            | Play / Pause automatic step-by-step animation                     |
-| **Playback**  | `→` / `←`                          | Step forward (`Next step`) or backward (`Previous`) one decision  |
-| **Playback**  | `Home` / `End`                     | Jump to `Step 0` (initial board) or jump to the final solved step |
-| **Global**    | `Esc`                              | Close any open dialog modal                                       |
-| **Edit Grid** | `1`–`9` _(or multi-digit `1`–`N`)_ | Enter a clue into the selected cell (`0` clears)                  |
-| **Edit Grid** | `Backspace` / `Delete`             | Clear the selected cell                                           |
-| **Edit Grid** | `←` `→` `↑` `↓`                    | Move the active cell cursor across the grid                       |
-| **Edit Grid** | `Enter` / `Esc`                    | Finish editing (`Done Editing`) and run the solver                |
+| Mode          | Control / Key                      | Action                                                                                   |
+| ------------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Playback**  | `Space`                            | Play / Pause automatic step-by-step animation (outside open dropdowns/dialogs)           |
+| **Playback**  | `→` / `←`                          | Step forward (`Next step`) or backward (`Previous`) one solver decision                  |
+| **Playback**  | `Home` / `End`                     | Jump to `Step 0` (initial clues) or jump to the final solved step                        |
+| **Playback**  | `Speed` slider (`0.2×`–`Max`)      | Adjust step interval smoothly (`1.0×` default); live multiplier pill reflects setting    |
+| **Global**    | `Esc`                              | Close the topmost open dialog modal or menu dropdown and restore focus                   |
+| **Edit Grid** | On-screen Keypad (`1`–`N`, `Erase`) | Tap digits directly beneath the board while editing (shows live conflict count pill)   |
+| **Edit Grid** | `1`–`9` _(or multi-digit `1`–`N`)_ | Type a clue into the selected cell (`0` or `Backspace`/`Delete` clears)                 |
+| **Edit Grid** | `←` `→` `↑` `↓`                    | Move the active edit cursor across the grid                                              |
+| **Edit Grid** | `Enter`                            | Finish editing (**Done & Solve**) and run the solver on your custom board                |
+| **Edit Grid** | `Esc`                              | Cancel edit changes and restore the previous puzzle cleanly                              |
 
 #### Visual Shorthands & Memory Call Stack Symbols
 
 | Shortcut / Symbol           | Meaning in the Visualizer                                                                                    |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **`30 / 81` & `% filled`**  | Live completion pill and stats progress bar showing how many cells are currently filled                      |
 | **`R#C#`** _(e.g., `R1C3`)_ | 1-based grid coordinate: **R**ow `#`, **C**olumn `#` (e.g., `R1C3 = 2` means Row 1, Column 3 set to `2`)     |
 | **`N×N · R×C boxes`**       | Full board dimension (`N×N`) tiled by sub-grid boxes of `R` rows × `C` columns (e.g., `9×9 · 3×3 boxes`)     |
 | **`MRV`**                   | **Minimum Remaining Values** — chooses the empty cell with the fewest legal candidates when guessing         |
@@ -40,13 +54,31 @@ Use this quick key to read every shortcut, label, and memory-stack symbol shown 
 | **`RET ↵`**                 | Immediate caller frame receiving `false` from the popped child and **`RESUMING`**                            |
 | **`│`**                     | Paused parent frame **`WAITING`** below on an active deeper recursive call                                   |
 | **`rem:`**                  | Remaining untested candidate values for that guessed cell (e.g., `rem: 3` or `rem: none`)                    |
+| **`Unit peer`** _(legend)_  | Soft cell tint showing all row, column, and box cells coupled to the current deduction step                  |
 
-_(Tip: Click any guess frame inside the **Call stack** panel to jump focus to that cell on the grid, or toggle **Pencil marks** to inspect live legal candidates in every blank cell.)_
+_(Tip: Click or press `Enter`/`Space` on any guess frame inside the **Call stack** panel to jump focus to that cell on the grid, or toggle **Pencil marks** to inspect live legal candidates in every blank cell.)_
+
+---
+
+### How the Solver Thinks: 6-Layer Strategy Overview
+
+Before reading the detailed math below, notice how closely the engine mirrors an expert human solver:
+
+| Stage | Human Intuition | Solver Mechanism | When It Fires |
+| :--- | :--- | :--- | :--- |
+| **0. Validate** | Check that no row, col, or box starts with duplicate digits. | `isValidBoard()` single pass | Upfront before `solve()` begins |
+| **1. Naked Single** | *"Only one number isn't blocked in this square."* | Single `1` bit in `candidateMask()` | Whenever a cell narrows to 1 option |
+| **2. Hidden Single** | *"Only one cell in this row/col/box can still hold a 7."* | `seenOnce & ~seenTwice` unit sweep | Whenever cell-level deductions stall |
+| **3. Worklist Ripple** | Check only the neighbors affected by the number I just wrote. | `cellQueue` ⇄ `unitQueue` + generation stamps | Automatically after every placement |
+| **4. MRV Guess** | *"Pure deduction paused — pick a 50/50 square instead of a 7-way square."* | `findBestCell()` over live empty linked list | Only when propagation reaches a fixed point |
+| **5. Contradiction & Undo** | *"That forced two impossible conflicts — erase back to my last assumption."* | Dual contradiction checks + `undo(board, log)` LIFO | Immediately on dead end; unwinds cleanly |
 
 ---
 
 ## Table of Contents
 
+- [Visual Shortcuts & Memory Stack Symbols](#visual-shortcuts-controls--shorthand-notations)
+- [How the Solver Thinks: 6-Layer Overview](#how-the-solver-thinks-6-layer-strategy-overview)
 1. [Start Here: Basic Terms Explained Simply](#1-start-here-basic-terms-explained-simply)
 2. [Foundation: Bitmasks — Storing 9 Possibilities in One Integer](#2-foundation-bitmasks--storing-9-possibilities-in-one-integer)
 3. [Methodology 1: Naked Singles (Cell-Level Deduction)](#3-methodology-1-naked-singles-cell-level-deduction)
@@ -75,10 +107,12 @@ Before looking at solving algorithms, let's make sure every single term is cryst
 
 ![Board Anatomy: Cells, Coordinates, Units & 20 Peers](assets/images/01-board-anatomy-and-peers.png)
 
+_How to read this diagram: Center focus sits on `R5C5` — highlighting its 3 intersecting units (Row 5, Column 5, and Box 5) and all 20 directly constrained peer squares._
+
 ### Plain-English Glossary
 
 | Term                          | What It Means (No Jargon)                                                                                                                                                    | In Our Code                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --- | ---------------------- |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | **Cell**                      | One single square on the Sudoku board (81 squares in a standard 9×9 puzzle).                                                                                                 | Encoded as `code = row * n + col` (0 to 80).                          |
 | **Coordinate (`R5C5`)**       | A human-friendly address: **R**ow 5, **C**olumn 5 (1-based for humans; 0-based `row=4, col=4` in code).                                                                      | `cellRowTable[code]`, `cellColTable[code]`                            |
 | **Given (Clue)**              | A starting digit provided by the puzzle that cannot be changed.                                                                                                              | Marked immediately via `markUsed(...)` and skipped in the empty list. |
@@ -87,7 +121,7 @@ Before looking at solving algorithms, let's make sure every single term is cryst
 | **Peer**                      | Any cell that shares at least one unit (Row, Column, or Box) with a target cell. Every cell has **20 peers**: 8 in its row + 8 in its column + 4 remaining cells in its box. | Enqueued by `enqueuePeers(row, col, ...)`                             |
 | **Candidate (Pencil Mark)**   | A digit that is still legally allowed in an empty cell because none of that cell's 20 peers have used it yet.                                                                | Returned by `candidateMask(row, col)`                                 |
 | **Constraint Propagation**    | Automatically filling forced cells whenever earlier placements narrow down the remaining choices — like knocking over dominoes, **with zero guessing**.                      | `propagate(...)`                                                      |
-| **Fixed Point**               | The moment propagation stops finding any new forced moves (`cellQueue` and `unitQueue` are both empty).                                                                      | Loop exit of `while (!cellQueue.isEmpty()                             |     | !unitQueue.isEmpty())` |
+| **Fixed Point**               | The moment propagation stops finding any new forced moves (`cellQueue` and `unitQueue` are both empty).                                                                      | Loop exit of <code>while (!cellQueue.isEmpty() &#124;&#124; !unitQueue.isEmpty())</code> |
 | **Heuristic**                 | A smart rule of thumb for making a choice when logic alone isn't enough.                                                                                                     | `findBestCell()` using MRV                                            |
 | **Contradiction**             | Proof that the current board state is impossible (either a cell has 0 legal digits left, or a unit has nowhere left to place a needed digit).                                | Returns `false` immediately from `propagate()`                        |
 | **Backtracking**              | Rewinding a wrong guess back to the last decision point and trying the next option instead.                                                                                  | `unplace(...)` + `undo(board, log)`                                   |
@@ -112,17 +146,20 @@ If you ask a computer _"Which digits are still allowed in cell `R5C5`?"_, a begi
 
 ### How a Bitmask Solves This
 
-A **bitmask** packs a whole yes/no checklist into the binary `1`s and `0`s of a single integer (`long` in Java, giving 64 bits — enough for boards up to `64 × 64`!).
+A **bitmask** packs a whole yes/no checklist into the binary `1`s and `0`s of a single integer (`long` in Java, or `BigInt` in the browser visualizer — giving 64 bits for any board up to `64 × 64`).
 
-Each digit `d` (`1` through `9`) is assigned **bit position `d - 1`** via `1L << (d - 1)`:
+Each digit `d` (`1` through `9`) maps to **bit position `d - 1`** (`1L << (d - 1)`), read from **right to left**:
 
-- Digit `1` → bit `0` (`000000001` = `1`)
-- Digit `2` → bit `1` (`000000010` = `2`)
-- ...
-- Digit `5` → bit `4` (`000010000` = `16`)
-- ...
-- Digit `9` → bit `8` (`100000000` = `256`)
-- All 9 digits (`fullMask`) → `0b111111111` = `0x1FF` = `511`.
+| Digit | Bit Shift | 9-Bit Binary (`987654321`) | Decimal | Meaning |
+| :---: | :--- | :---: | ---: | :--- |
+| **`1`** | `1L << 0` | `000000001` | `1` | Digit 1 is active |
+| **`2`** | `1L << 1` | `000000010` | `2` | Digit 2 is active |
+| **`5`** | `1L << 4` | `000010000` | `16` | Digit 5 is active |
+| **`9`** | `1L << 8` | `100000000` | `256` | Digit 9 is active |
+| **`1–9`** | `(1L << 9) - 1` | `111111111` | `511` | `fullMask` (all 9 digits) |
+
+> **3-Operator Cheat Sheet:**  
+> `|` (**OR**) merges blocked digits across Row, Column, and Box; `~` (**NOT**) flips `1`s and `0`s to expose what is **still free**; `&` (**AND**) clips results to valid digits `1..N`.
 
 The solver keeps just **three tiny arrays** for the entire board:
 
@@ -133,6 +170,8 @@ The solver keeps just **three tiny arrays** for the entire board:
 ### Real Example: Computing Candidates for `R5C5` in `Easy (Classic)`
 
 ![Bitmasks: Representing All 9 Candidates in a Single Integer](assets/images/02-bitmask-candidates.png)
+
+_How to read this diagram: Three unit masks combine with bitwise OR (`|`), then invert (`fullMask & ~used`) to reveal bit 4 (`5`) as the sole remaining legal bit._
 
 Look at cell `R5C5` (`row = 4, col = 4, box = 4`) at Step 0 of **Easy (Classic)**:
 
@@ -162,6 +201,8 @@ That took **3 CPU instructions** instead of 3 loops.
 
 ![Naked Single Example: R5C5 = 5](assets/images/03-naked-single-example.png)
 
+_How to read this diagram: Digits `{1,2,3,4,6,7,8,9}` all appear inside `R5C5`'s row, column, or box, forcing `5` immediately with zero guessing._
+
 1. **Inspect `R5C5`'s 3 Units:**
    - **Row 5** already contains `{1, 3, 4, 8}` (`R5C1=4, R5C4=8, R5C6=3, R5C9=1`).
    - **Column 5** already contains `{1, 2, 6, 7, 8, 9}` (`R1C5=7, R2C5=9, R4C5=6, R6C5=2, R8C5=1, R9C5=8`).
@@ -190,6 +231,8 @@ Sometimes a cell still has **2, 3, or 4 legal candidates** (so Naked Single skip
 ### Step-by-Step Real Example: `Medium`, Step 3 — `R5C1 = 7` in Column 1
 
 ![Hidden Single Example: R5C1 = 7 in Column 1](assets/images/04-hidden-single-example.png)
+
+_How to read this diagram: Notice how `R3C2 = 7` (Box 1), `R6C7 = 7` (Row 6), and `R7C3 = 7` (Box 7) eliminate every other blank square in Column 1 — shading those blocking lines lightly red so `R5C1` stands out immediately as the lone legal home for `7`._
 
 After Steps 1 and 2 place `R6C3 = 1` and `R8C3 = 5`, **no Naked Singles remain** anywhere on the board. Look closely at **Column 1** (`C1`):
 
@@ -233,6 +276,8 @@ A naive solver checks all 81 cells and all 27 units in a giant loop after every 
 
 ![Worklist Propagation Cascade](assets/images/05-worklist-propagation.png)
 
+_How to read this diagram: Every forced placement pushes only its intersecting empty peers into `cellQueue` and its 3 units into `unitQueue`, rippling deterministically until queues empty._
+
 ### How the Ripple Effect Works
 
 Whenever a digit is placed at `(row, col)`:
@@ -268,6 +313,8 @@ At that moment, the solver must **branch (make a guess)**. **Which cell should i
 
 ![MRV Heuristic Example: Choosing R1C3](assets/images/06-mrv-heuristic-example.png)
 
+_How to read this diagram: Instead of branching on wide 5- or 7-option squares, MRV locks onto `R1C3` (`{2, 3}`), slicing branching factor down to 2._
+
 ### Step-by-Step Real Example: `Medium`, Step 4 → Step 5
 
 After Step 4 (`R5C9 = 1`), propagation stalls. Look at the candidate counts in Row 1:
@@ -292,6 +339,8 @@ After Step 4 (`R5C9 = 1`), propagation stalls. Look at the candidate counts in R
 The faster a solver realizes a guess was wrong, the less dead-end work it does. Inside `propagate()`, **two different checks** catch impossible states the moment they happen:
 
 ![Dual Contradiction Detection](assets/images/07-contradiction-detection.png)
+
+_How to read this diagram: Case A stops the moment one cell has `0` legal bits left; Case B stops the moment a unit loses every valid slot for a missing digit._
 
 ### Case A — Cell-Level Contradiction (`candidateMask == 0`)
 
@@ -326,6 +375,8 @@ When `propagate()` returns `false` (Contradiction), the solver must **backtrack*
 
 ![Recursive Backtracking & LIFO Undo Log](assets/images/08-backtracking-and-lifo-undo.png)
 
+_How to read this diagram: Each guess pushes a reversible change slice onto the undo log so failed subtrees roll back cleanly in reverse chronological order._
+
 ### Step-by-Step Real Execution Trace: `Medium`, Steps 5 → 67
 
 1. **Step 5 (Depth 1):** Guess `R1C3 = 2` (from `{2, 3}`). Propagates Steps 6–8 (`R9C3=3, R3C1=5, R9C1=2`).
@@ -353,6 +404,8 @@ Here is how all **11 optimizations** in [SudokuSolverOptimized.java](SudokuSolve
 
 ![Under the Hood: Live Empty List, Lookup Tables & Zero-Allocation Primitives](assets/images/09-data-structures-and-optimizations.png)
 
+_How to read this diagram: O(1) linked-list splicing skips solved cells during MRV scans, while precomputed lookup tables eliminate division and modulo instructions in hot loops._
+
 | #   | Optimization                              | What Naive Code Does                                    | What Our Solver Does Instead                                                                  | Code Location                                    |
 | --- | ----------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | 1   | **Candidate Bitmasks**                    | `boolean[9]` or `HashSet` per cell                      | Single 64-bit `long` mask (`rowUsed`, `colUsed`, `boxUsed`) supporting up to `N = 64`         | `candidateMask()`, `markUsed()`                  |
@@ -375,6 +428,8 @@ Putting everything together, here is the complete execution pipeline from `solve
 
 ![End-to-End Solver Flow: How All Methodologies Work Together](assets/images/10-solver-architecture-flowchart.png)
 
+_How to read this diagram: Follow the outer loop from upfront conflict validation -> worklist propagation -> MRV branching -> fail-fast LIFO backtrack -> solved termination._
+
 ### Verified Trace Metrics Across All 6 Built-In Puzzles
 
 The table below lists exact counts produced by the embedded solver engine in [SudokuVisualizer](SudokuVisualizer):
@@ -394,7 +449,7 @@ _(Note: `Backtracks` can exceed `Contradictions` because when every candidate at
 
 ## 11. Comparison with Traditional Solving Methods
 
-Click **`Compare methods`** in the visualizer nav bar (`assets/js/baselines.js`, `assets/js/compare-worker.js`, `assets/js/compare-ui.js`) and hit **`▶ Animate path`** to watch all **6 approaches** race uncapped on the same puzzle with **Search Order Maps** (`#1 → #k`) and **Rewrites Heatmaps**.
+Click **`Compare methods`** in the visualizer nav bar (`assets/js/baselines.js`, `assets/js/compare-worker.js`, `assets/js/compare-ui.js`) and click **`Animate path`** to watch all **6 approaches** race uncapped on the same puzzle with **Search Order Maps** (`#1 → #k`) and **Rewrites Heatmaps**.
 
 ```mermaid
 flowchart LR
@@ -406,14 +461,14 @@ flowchart LR
 
 ### At-a-Glance Scorecard & Visual Traversal Patterns
 
-| Method                  | Traversal Pattern               | Memory Model                | `9×9 Hard` Effort (Placements)         | Clue-Skew Safe | Logic Readable | Arbitrary `N>64` / Variants |
-| ----------------------- | ------------------------------- | --------------------------- | -------------------------------------- | :------------: | :------------: | :-------------------------: |
-| **Our Approach**        | ⚡ Bitmask ripple + MRV         | 🟢 1 board + LIFO (`0` clones) | `█░░░░░░░░░` **556** (`71` bt)        | 🟢 Yes         | 🟢 Yes         | 🔴 `N ≤ 64` standard grid   |
-| **Simple Backtracking** | `→` Row-major `R1C1 → R9C9`     | 🟢 1 board + index stack    | `███████░░░` **1,114,771**             | 🔴 No          | 🔴 Blind       | 🟢 Yes                      |
-| **Reverse Backtracking**| `←` Reverse `R9C9 → R1C1`       | 🟢 1 board + index stack    | `█████░░░░░` **169,510**               | 🔴 No          | 🔴 Blind       | 🟢 Yes                      |
-| **Spiral Backtracking** | `↻` Clockwise perimeter-inward  | 🟢 1 board + index stack    | `██████████` **>38.1M+** (`>8s`)       | 🔴 No          | 🔴 Blind       | 🟢 Yes                      |
-| **Best-First Search**   | 🌳 Min-Heap frontier jumps      | 🔴 **1,215** cloned boards  | `██░░░░░░░░` **1,207** (`96` bt)       | 🟡 Mostly      | 🟡 Partial     | 🟢 Yes                      |
-| **Dancing Links (DLX)** | 🕸️ Min-column exact cover       | 🟡 **1,269** 4-way nodes    | `█░░░░░░░░░` **308** (`27` bt)         | 🟢 Yes         | 🔴 Abstract    | 🟢 Any Exact Cover          |
+| Method                   | Traversal Pattern              | Memory Model                     | `9×9 Hard` Effort (Placements)   | Clue-Skew Safe | Logic Readable | Arbitrary `N>64` / Variants |
+| ------------------------ | ------------------------------ | -------------------------------- | -------------------------------- | :------------: | :------------: | :-------------------------: |
+| **Our Approach**         | Bitmask ripple + MRV           | 1 board + LIFO (`0` clones)      | `█░░░░░░░░░` **556** (`71` bt)   | Yes            | Yes            | `N ≤ 64` standard grid      |
+| **Simple Backtracking**  | Row-major `R1C1 → R9C9`        | 1 board + index stack            | `███████░░░` **1,114,771**       | No             | Blind scan     | Yes                         |
+| **Reverse Backtracking** | Reverse `R9C9 → R1C1`          | 1 board + index stack            | `█████░░░░░` **169,510**         | No             | Blind scan     | Yes                         |
+| **Spiral Backtracking**  | Clockwise perimeter-inward     | 1 board + index stack            | `██████████` **>38.1M+** (`>8s`) | No             | Blind scan     | Yes                         |
+| **Best-First Search**    | Min-Heap frontier jumps        | **1,215** cloned boards (high)   | `██░░░░░░░░` **1,207** (`96` bt) | Mostly         | Partial        | Yes                         |
+| **Dancing Links (DLX)**  | Min-column exact cover         | **1,269** 4-way matrix nodes     | `█░░░░░░░░░` **308** (`27` bt)   | Yes            | Abstract cover | Any Exact Cover             |
 
 <details>
 <summary><strong>Full Uncapped 9×9 Benchmark Numbers Across All 5 Solvable/Unsolvable Presets</strong></summary>
@@ -438,7 +493,7 @@ Simple BT : [01]→[02]→[03]→[04]→ ... →[81]   (blind row-by-row; misses
 Our Solver: Clues → Naked/Hidden Ripple → MRV tightest pocket → LIFO Undo
 ```
 
-| ✅ Plus Points (Where Our Approach Wins) | ⚠️ Honest Trade-offs (Our Negatives) |
+| Plus Points (Where Our Approach Wins) | Honest Trade-offs (Our Negatives) |
 | :--- | :--- |
 | **~2,000× fewer steps on `9×9 Hard`:** `556` vs. `1,114,771` placements (`>11.1M+` vs. `64` on `Minimal`). | **More code & setup:** Needs unit caches, bitmask tables, empty-cell DLL, and undo log vs. ~20 lines of recursion. |
 | **Resolves Singles immediately:** `cellQueue` + `unitQueue` fill forced digits anywhere on the grid right away. | **Tiny-board overhead:** On `4×4 Hard`, Simple BT got lucky in `12` placements (`0` bt) vs. our `19` (`1` bt). |
@@ -452,7 +507,7 @@ Our Solver: Clues → Naked/Hidden Ripple → MRV tightest pocket → LIFO Undo
 Reverse BT: [01]←[02]←[03]←[04]← ... ←[81]   (starts bottom-right; wins/loses by clue luck)
 ```
 
-| ✅ Plus Points (Where Our Approach Wins) | ⚠️ Honest Trade-offs (Our Negatives) |
+| Plus Points (Where Our Approach Wins) | Honest Trade-offs (Our Negatives) |
 | :--- | :--- |
 | **Immune to clue-layout skew:** Reverse BT swings wildly (`169k` on `9×9 Hard` vs. `6,704` losing to Forward's `2,531` on `16×16 Easy`). Ours stays consistent (`556` / `117`). | **Higher constant-factor machinery:** Carries the same setup tables and `N ≤ 64` bitmask ceiling compared to a simple reverse loop. |
 | **Crushes sparse & impossible boards:** `64` vs. `390,994` on `Minimal`; `53` vs. `467,321` on `Unsolvable Test`. | **Lucky bottom-up chains:** If a puzzle is artificially rigged to unwind cleanly bottom-to-top, Reverse BT matches in linear steps with zero queue overhead. |
@@ -468,7 +523,7 @@ Spiral BT : ──▶──▶──▶──┐
             ◀──◀──◀──◀─┘
 ```
 
-| ✅ Plus Points (Where Our Approach Wins) | ⚠️ Honest Trade-offs (Our Negatives) |
+| Plus Points (Where Our Approach Wins) | Honest Trade-offs (Our Negatives) |
 | :--- | :--- |
 | **Follows logic, not geometry:** Perimeter cells interact weakly across boxes, letting bad guesses wrap around the board (`20,614` on `Medium`; `>38.1M+` in `8s` on `Hard` vs. our `556`). | **Topology precomputation:** Needs `unitCellsCache` and band tables upfront instead of a static spiral index array. |
 | **Peer ripple (`enqueuePeers`):** Every move immediately checks only the exact intersecting row, column, and box peers. | **Less visually predictable path:** Jumping to highest-constraint pockets is less uniform than a fixed geometric spiral. |
@@ -482,7 +537,7 @@ Best-First: Heap [ Board₀ ] ─clone─▶ [ Board₁, Board₂, Board₃ ... 
 Our Solver: [ Single Mutable Board ] + [ Tiny LIFO Undo Indices ]      (0 clones · O(depth))
 ```
 
-| ✅ Plus Points (Where Our Approach Wins) | ⚠️ Honest Trade-offs (Our Negatives) |
+| Plus Points (Where Our Approach Wins) | Honest Trade-offs (Our Negatives) |
 | :--- | :--- |
 | **`0` board clones:** Best-First cloned `59,538` boards on `9×9 Unsolvable`, `73,159` on `16×16 Hard`, and `>815k` in `1.5s` on `16×16 Medium`. Ours mutates 1 board in place. | **Committed DFS path:** If an early 50/50 MRV guess is wrong, DFS must finish that branch—so Best-First occasionally gets lucky on a branch switch (`70` vs. `208` on `9×9 Medium`, at the cost of `75` clones). |
 | **Hidden Single propagation:** `seenOnce & ~seenTwice` catches unit singles Best-First misses (`64` vs. `2,104` on `Minimal`; `53` vs. `59,537` on `Unsolvable`). | **Best-First can be upgraded:** Adding Naked/Hidden propagation inside Best-First nodes would cut its placements, though heap/cloning memory would still remain. |
@@ -496,7 +551,7 @@ DLX (Alg X): 4N² Columns (Cell, Row-Val, Col-Val, Box-Val) ◀──4-way torus
 Our Solver : 3N 64-bit Bitmasks (rowU, colU, boxU) + cellQueue ⇄ unitQueue + MRV
 ```
 
-| ✅ Plus Points (Where Our Approach Wins) | ⚠️ Honest Trade-offs (Our Negatives) |
+| Plus Points (Where Our Approach Wins) | Honest Trade-offs (Our Negatives) |
 | :--- | :--- |
 | **Zero Exact-Cover graph overhead:** No 4-way pointer mesh (`817–1,469` active nodes on `9×9`; `3,865+` on `16×16`)—just `3N` bitmasks & flat primitive arrays up to `N = 64`. | **DLX branches fewer times on hard boards:** DLX's S-heuristic checks *unit bi-location* (a digit fitting only 2 cells in a unit) alongside cells, whereas our solver uses cell-only MRV: `308` vs. `556` on `9×9 Hard`; `158` vs. `248` on `16×16 Hard`; `47` vs. `53` on `Unsolvable`. |
 | **Human-readable steps:** Emits **Naked Single**, **Hidden Single**, and **Unit Contradiction** steps instead of abstract matrix column covers. | **Narrower problem scope:** DLX solves *any* Exact Cover variant (X-Sudoku, Killer cages, N-Queens) by adding columns; our bitmask engine targets rectangular-box `N×N` Sudoku. |

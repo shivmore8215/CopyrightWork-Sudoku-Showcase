@@ -7,23 +7,237 @@
 
 {% seo %}
     <link rel="stylesheet" href="{{ "/assets/css/style.css?v=" | append: site.github.build_revision | relative_url }}">
+    <link rel="stylesheet" href="{{ "/assets/css/readme.css?v=20261228a" | relative_url }}">
     {% include head-custom.html %}
   </head>
-  <body>
-    <div class="container-lg px-3 my-5 markdown-body">
-      {% if site.title and site.title != page.title %}
-      <h1><a href="{{ "/SudokuVisualizer" | absolute_url }}">{{ site.title }}</a></h1>
-      {% endif %}
+  <body class="docs-body">
+    <a class="docs-skip-link" href="#docs-content">Skip to guide content</a>
 
-      {{ content }}
+    <header class="docs-header">
+      <div class="docs-header-inner">
+        <a class="docs-brand-link" href="{{ "/SudokuVisualizer" | absolute_url }}" title="Open the Interactive Sudoku Solver Visualizer">
+          <span class="docs-brand-badge">
+            <img src="{{ "/assets/images/favicon.svg" | relative_url }}" alt="Sudoku Solver Logo">
+          </span>
+          <span class="docs-brand-copy">
+            <span class="docs-brand-title">{{ site.title | default: "Generic Sudoku Solver & Interactive Visualizer" }}</span>
+            <span class="docs-brand-sub">The Art of Logic · Architecture Guide &amp; Step-by-Step Walkthrough</span>
+          </span>
+        </a>
 
-      {% if site.github.private != true and site.github.license %}
-      <div class="footer border-top border-gray-light mt-5 pt-3 text-right text-gray">
-        This site is open source. {% github_edit_link "Improve this page" %}.
+        <div class="docs-header-actions">
+          <button type="button" class="docs-toc-toggle" id="docs-toc-toggle" aria-expanded="false" aria-controls="docs-sidebar">
+            <svg class="docs-line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+              <path d="M2.5 4h11M2.5 8h8M2.5 12h11"/>
+            </svg>
+            <span>Contents</span>
+          </button>
+
+          <a class="docs-nav-ghost" href="#11-comparison-with-traditional-solving-methods">
+            <span>Benchmarks</span>
+          </a>
+
+          <a class="docs-cta-btn" href="{{ "/SudokuVisualizer" | absolute_url }}">
+            <span>Open Live Visualizer</span>
+            <svg class="docs-line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.5 8h9M8.5 4l4 4-4 4"/>
+            </svg>
+          </a>
+        </div>
       </div>
-      {% endif %}
+      <div class="docs-progress-track" aria-hidden="true">
+        <div class="docs-progress-fill" id="docs-progress-fill"></div>
+      </div>
+    </header>
+
+    <div class="docs-workspace">
+      <aside class="docs-sidebar" id="docs-sidebar" aria-label="Guide outline">
+        <div class="docs-toc-card">
+          <div class="docs-toc-head">
+            <span class="docs-toc-label">On This Page</span>
+          </div>
+          <ul class="docs-toc-list" id="docs-toc-list"></ul>
+        </div>
+
+        <div class="docs-side-card">
+          <div class="docs-side-title">See Every Rule Live</div>
+          <p class="docs-side-desc">Step through 4×4, 6×6, 9×9, 16×16, and custom puzzles with bitmask pencil marks and an interactive Memory Stack.</p>
+          <a class="docs-side-btn" href="{{ "/SudokuVisualizer" | absolute_url }}">Launch Visualizer →</a>
+        </div>
+      </aside>
+
+      <main class="docs-article" id="docs-content">
+        <article class="markdown-body">
+          {{ content }}
+        </article>
+
+        {% if site.github.private != true and site.github.license %}
+        <div class="footer border-top border-gray-light mt-5 pt-3 text-right text-gray">
+          This site is open source. {% github_edit_link "Improve this page" %}.
+        </div>
+        {% endif %}
+      </main>
     </div>
+
+    <footer class="docs-footer">
+      <div class="docs-footer-owners">
+        Owners: 1).SHIVRAJ VIJAY MORE &nbsp; 2).DHANALAKSHMI SHRIMANT KARE &nbsp; 3).NIVEDITA SANJAY PAWAR
+      </div>
+      <div>
+        Copyright © 2026: All Rights Reserved.
+      </div>
+    </footer>
+
+    <button type="button" class="docs-top-btn" id="docs-top-btn" aria-label="Back to top">
+      <svg class="docs-line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 12.5V3.5M4 7.5l4-4 4 4"/>
+      </svg>
+      <span>Top</span>
+    </button>
+
+    <script>
+      (function () {
+        var root = document.getElementById('docs-content');
+        if (!root) return;
+
+        // 1. Wrap Markdown tables in horizontally scrollable containers for mobile safety
+        root.querySelectorAll('table').forEach(function (tbl) {
+          if (tbl.parentElement && tbl.parentElement.classList.contains('docs-table-wrap')) return;
+          var wrap = document.createElement('div');
+          wrap.className = 'docs-table-wrap';
+          wrap.setAttribute('tabindex', '0');
+          tbl.parentNode.insertBefore(wrap, tbl);
+          wrap.appendChild(tbl);
+        });
+
+        // 2. Frame standalone diagram images with accessible figure captions (merging adjacent "How to read" note)
+        root.querySelectorAll('p > img:only-child').forEach(function (img) {
+          var p = img.parentElement;
+          if (!p || p.childNodes.length !== 1) return;
+          var fig = document.createElement('figure');
+          fig.className = 'docs-figure';
+          var nextP = p.nextElementSibling;
+          p.parentNode.insertBefore(fig, p);
+          fig.appendChild(img);
+
+          var cap = document.createElement('figcaption');
+          var hasNote = nextP && nextP.tagName === 'P' && /^How to read this diagram:/i.test((nextP.textContent || '').trim());
+          if (img.alt && img.alt.trim()) {
+            var titleSpan = document.createElement('span');
+            titleSpan.className = 'docs-fig-title';
+            titleSpan.textContent = img.alt.trim();
+            cap.appendChild(titleSpan);
+          }
+          if (hasNote) {
+            var noteSpan = document.createElement('span');
+            noteSpan.className = 'docs-fig-note';
+            noteSpan.textContent = nextP.textContent.trim();
+            cap.appendChild(noteSpan);
+            nextP.remove();
+          }
+          if (cap.childNodes.length) fig.appendChild(cap);
+          p.remove();
+        });
+
+        // 3. Upgrade any raw Mermaid code block into crisp styled architecture comparison cards
+        root.querySelectorAll('code.language-mermaid').forEach(function (codeEl) {
+          var txt = (codeEl.textContent || '').trim();
+          if (txt.indexOf('Puzzle Board') === -1) return;
+          var container = codeEl.closest('div.highlighter-rouge') || codeEl.closest('pre') || codeEl;
+          var flow = document.createElement('div');
+          flow.className = 'docs-arch-flow';
+          flow.innerHTML =
+            '<div class="docs-arch-root">Puzzle Board</div>' +
+            '<div class="docs-arch-arrow" aria-hidden="true">→</div>' +
+            '<div class="docs-arch-branches">' +
+              '<div class="docs-arch-node is-ours"><div class="docs-arch-node-title">Our Approach (OURS)</div><div class="docs-arch-node-sub">3N bitmasks · Naked/Hidden queues · MRV · LIFO undo</div></div>' +
+              '<div class="docs-arch-node"><div class="docs-arch-node-title">Simple / Reverse / Spiral BT</div><div class="docs-arch-node-sub">Fixed geometric walk · Blind trial &amp; error</div></div>' +
+              '<div class="docs-arch-node"><div class="docs-arch-node-title">Best-First Search</div><div class="docs-arch-node-sub">Min-Heap frontier · Clones board every branch</div></div>' +
+              '<div class="docs-arch-node"><div class="docs-arch-node-title">Dancing Links (DLX)</div><div class="docs-arch-node-sub">4N² × N³ circular pointer mesh · S-heuristic</div></div>' +
+            '</div>';
+          container.parentNode.replaceChild(flow, container);
+        });
+
+        // 4. Build Sticky "On This Page" Outline TOC & ScrollSpy
+        var tocList = document.getElementById('docs-toc-list');
+        var sidebar = document.getElementById('docs-sidebar');
+        var toggleBtn = document.getElementById('docs-toc-toggle');
+        var headings = Array.from(root.querySelectorAll('h2[id], h3[id]'));
+
+        if (tocList && headings.length) {
+          var linkMap = [];
+          headings.forEach(function (h) {
+            if (h.textContent.trim() === 'Table of Contents') return;
+            var li = document.createElement('li');
+            li.className = 'docs-toc-item ' + (h.tagName === 'H3' ? 'is-h3' : 'is-h2');
+            var a = document.createElement('a');
+            a.href = '#' + h.id;
+            a.textContent = h.textContent.replace(/\s+/g, ' ').trim();
+            a.addEventListener('click', function () {
+              if (sidebar && sidebar.classList.contains('is-open')) {
+                sidebar.classList.remove('is-open');
+                if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+              }
+            });
+            li.appendChild(a);
+            tocList.appendChild(li);
+            linkMap.push({ heading: h, link: a });
+          });
+
+          if (toggleBtn && sidebar) {
+            toggleBtn.addEventListener('click', function () {
+              var open = sidebar.classList.toggle('is-open');
+              toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+            document.addEventListener('keydown', function (e) {
+              if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {
+                sidebar.classList.remove('is-open');
+                toggleBtn.setAttribute('aria-expanded', 'false');
+                toggleBtn.focus();
+              }
+            });
+          }
+
+          var updateScrollUI = function () {
+            var docEl = document.documentElement;
+            var scrollTop = window.scrollY || docEl.scrollTop || 0;
+            var maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+            var pct = Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100));
+            var bar = document.getElementById('docs-progress-fill');
+            if (bar) bar.style.width = pct.toFixed(1) + '%';
+
+            var topBtn = document.getElementById('docs-top-btn');
+            if (topBtn) topBtn.classList.toggle('is-visible', scrollTop > 420);
+
+            var active = linkMap[0];
+            for (var i = 0; i < linkMap.length; i++) {
+              if (linkMap[i].heading.getBoundingClientRect().top <= 130) {
+                active = linkMap[i];
+              } else {
+                break;
+              }
+            }
+            linkMap.forEach(function (entry) {
+              entry.link.classList.toggle('is-active', entry === active);
+            });
+          };
+
+          window.addEventListener('scroll', updateScrollUI, { passive: true });
+          window.addEventListener('resize', updateScrollUI, { passive: true });
+          updateScrollUI();
+        }
+
+        // 5. Back to top click
+        var topBtn = document.getElementById('docs-top-btn');
+        if (topBtn) {
+          topBtn.addEventListener('click', function () {
+            window.scrollTo({ top: 0 });
+          });
+        }
+      })();
+    </script>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
-    <script>anchors.add();</script>
+    <script>anchors.add('#docs-content h2, #docs-content h3');</script>
   </body>
 </html>
