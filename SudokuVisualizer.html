@@ -58,17 +58,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="assets/css/visualizer.css?v=20261201i">
+  <link rel="stylesheet" href="assets/css/visualizer.css?v=20261228b">
   <script src="assets/js/solver.js?v=20261201i" defer></script>
   <script src="assets/js/puzzles.js?v=20261201i" defer></script>
   <script src="assets/js/baselines.js?v=20261201i" defer></script>
-  <script src="assets/js/visualizer.js?v=20261225a" defer></script>
-  <script src="assets/js/compare-ui.js?v=20261201i" defer></script>
+  <script src="assets/js/visualizer.js?v=20261228a" defer></script>
+  <script src="assets/js/compare-ui.js?v=20261228a" defer></script>
 </head>
 
 <body>
 
-  <div id="notice-bar"></div>
+  <div id="notice-bar" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <!-- ══════════════════════ TOP NAV BAR ══════════════════════ -->
   <header>
@@ -84,7 +84,7 @@
       </div>
 
       <nav class="header-nav" aria-label="Primary navigation">
-        <button class="nav-center-link" id="btn-how-it-works">
+        <button type="button" class="nav-center-link" id="btn-how-it-works" aria-haspopup="dialog" aria-controls="how-modal">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1"/>
             <rect x="9" y="2.2" width="4.8" height="4.8" rx="1"/>
@@ -93,14 +93,14 @@
           </svg>
           <span>How it works</span>
         </button>
-        <button class="nav-center-link" id="btn-human-brain">
+        <button type="button" class="nav-center-link" id="btn-human-brain" aria-haspopup="dialog" aria-controls="human-brain-modal">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 2.2a3.8 3.8 0 0 0-2.4 6.75c.5.42.85 1 .95 1.65h2.9c.1-.65.45-1.23.95-1.65A3.8 3.8 0 0 0 8 2.2Z"/>
             <path d="M6.4 12.6h3.2M6.9 14.3h2.2"/>
           </svg>
           <span>How human brain approaches</span>
         </button>
-        <button class="nav-center-link" id="btn-compare-methods">
+        <button type="button" class="nav-center-link" id="btn-compare-methods" aria-haspopup="dialog" aria-controls="compare-modal">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2.5 13V8.5M6.2 13V4.5M9.8 13V6.8M13.5 13V2.8"/>
             <path d="M1.8 13h12.4"/>
@@ -126,26 +126,32 @@
 
     <div class="hero-actions">
       <div class="dropdown-container">
-        <button class="btn-hero-outline" id="btn-size-trigger" title="Choose Sudoku grid size">
+        <button type="button" class="btn-hero-outline" id="btn-size-trigger" title="Choose Sudoku grid size" aria-haspopup="menu" aria-expanded="false" aria-controls="size-dropdown">
           <span id="size-trigger-label">Size: 9×9</span>
           <span class="size-pill-tag" id="size-trigger-pill">3×3</span>
-          <span class="chevron-caret">▾</span>
+          <svg class="chevron-caret line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
         </button>
 
-        <div class="dropdown-menu dropdown-size" id="size-dropdown">
+        <div class="dropdown-menu dropdown-size" id="size-dropdown" role="menu" aria-label="Choose Sudoku grid dimensions">
           <!-- Dynamically populated via JS -->
         </div>
       </div>
 
-      <button class="btn-hero-outline" id="btn-edit-puzzles">Edit My Puzzles</button>
+      <button type="button" class="btn-hero-outline" id="btn-edit-puzzles">
+        <svg class="line-icon edit-trigger-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3 8-8Z"/>
+          <path d="m10 4 2 2"/>
+        </svg>
+        <span id="btn-edit-puzzles-label">Edit My Puzzles</span>
+      </button>
 
       <div class="dropdown-container">
-        <button class="btn-hero-solid" id="btn-load-trigger">
+        <button type="button" class="btn-hero-solid" id="btn-load-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="puzzle-dropdown">
           <span>Load Puzzle</span>
-          <span class="chevron-caret">▾</span>
+          <svg class="chevron-caret line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
         </button>
 
-        <div class="dropdown-menu" id="puzzle-dropdown">
+        <div class="dropdown-menu" id="puzzle-dropdown" role="menu" aria-label="Load preset or custom puzzle">
           <!-- Dynamically populated via JS -->
         </div>
       </div>
@@ -158,56 +164,97 @@
     <div class="board-card">
       <div class="board-meta-bar">
         <span class="board-puzzle-name" id="board-puzzle-name">Medium</span>
-        <span class="board-geometry-pill" id="board-geometry-pill">9×9 · 3×3 boxes</span>
+        <div class="board-meta-badges">
+          <span class="board-progress-pill" id="board-progress-pill" aria-live="polite">0 / 81</span>
+          <span class="board-geometry-pill" id="board-geometry-pill">9×9 · 3×3 boxes</span>
+        </div>
       </div>
 
       <div class="board-grid-wrapper">
-        <div id="sudoku-grid">
+        <div id="sudoku-grid" role="grid" aria-label="Sudoku puzzle grid">
           <!-- Cells populated dynamically via JS for any N x N -->
         </div>
+      </div>
+
+      <!-- Inline Interactive Edit Mode Bar (shown only while editing cells) -->
+      <div class="edit-mode-bar" id="edit-mode-bar" hidden>
+        <div class="edit-mode-top">
+          <div class="edit-mode-status">
+            <span class="edit-cell-pill" id="edit-cell-pill">Select any cell</span>
+            <span class="edit-conflict-pill ok" id="edit-conflict-pill" role="status" aria-live="polite">No conflicts</span>
+          </div>
+          <div class="edit-mode-quick-actions">
+            <button type="button" class="btn-edit-subtle" id="btn-edit-clear-board">Clear board</button>
+            <button type="button" class="btn-edit-subtle" id="btn-edit-cancel">Cancel</button>
+            <button type="button" class="btn-edit-done" id="btn-edit-done">
+              <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-6"/></svg>
+              <span>Done &amp; Solve</span>
+            </button>
+          </div>
+        </div>
+        <div class="edit-keypad" id="edit-keypad" role="group" aria-label="Quick digit entry keypad"></div>
       </div>
 
       <div class="board-controls-divider"></div>
 
       <!-- Playback Controls -->
       <div class="board-toolbar">
-        <div class="btn-group-playback">
-          <button class="btn-control" id="btn-reset">Reset</button>
-          <button class="btn-control" id="btn-back">Previous</button>
-          <button class="btn-control btn-control-play" id="btn-play">Play</button>
-          <button class="btn-control" id="btn-fwd">Next step</button>
+        <div class="btn-group-playback" role="group" aria-label="Step playback controls">
+          <button type="button" class="btn-control" id="btn-reset" aria-label="Reset to initial clues">
+            <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5v9"/><path d="M12 4 6.5 8 12 12V4Z"/></svg>
+            <span>Reset</span>
+          </button>
+          <button type="button" class="btn-control" id="btn-back" aria-label="Previous step">
+            <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.8 6 8l4.5 4.2"/></svg>
+            <span>Previous</span>
+          </button>
+          <button type="button" class="btn-control btn-control-play" id="btn-play" aria-label="Play solver steps">
+            <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><polygon points="5,3.2 12.6,8 5,12.8" fill="currentColor"/></svg>
+            <span>Play</span>
+          </button>
+          <button type="button" class="btn-control" id="btn-fwd" aria-label="Next step">
+            <span>Next step</span>
+            <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.8 10 8l-4.5 4.2"/></svg>
+          </button>
         </div>
 
         <div class="controls-secondary">
-          <div class="control-item">
-            <span class="control-label">Speed</span>
-            <input type="range" id="speed-slider" min="1" max="8" value="4" class="speed-slider" title="Playback speed">
+          <div class="control-item control-speed-item">
+            <div class="speed-label-row">
+              <label class="control-label" for="speed-slider">Speed</label>
+              <span class="speed-value-pill" id="speed-value-label">1.0×</span>
+            </div>
+            <input type="range" id="speed-slider" min="1" max="8" value="4" class="speed-slider" title="Playback speed" aria-label="Playback speed">
           </div>
 
-          <div class="control-item">
-            <label class="switch-wrap">
-              <input type="checkbox" id="pencil-toggle">
+          <label class="control-item control-switch-label" for="pencil-toggle">
+            <span class="switch-wrap">
+              <input type="checkbox" id="pencil-toggle" aria-label="Show pencil mark candidates">
               <span class="switch-track"></span>
-            </label>
+            </span>
             <span class="control-label">Pencil marks</span>
-          </div>
+          </label>
         </div>
       </div>
 
       <!-- Scrubber -->
-      <input type="range" id="scrubber" min="0" max="0" value="0" class="scrubber-slider" title="Scrub through steps">
+      <input type="range" id="scrubber" min="0" max="0" value="0" class="scrubber-slider" title="Scrub through steps" aria-label="Step timeline scrubber" aria-valuetext="Step 0 of 0">
 
       <!-- Board Footnote -->
       <div class="board-footnote">
         <span id="step-counter-label">Step 0 of 0</span>
-        <span>Use the left and right arrow keys to step through</span>
+        <span class="footnote-hint">
+          <kbd aria-hidden="true">←</kbd><kbd aria-hidden="true">→</kbd> step
+          <span class="hint-sep" aria-hidden="true">·</span>
+          <kbd aria-hidden="true">Space</kbd> play
+        </span>
       </div>
     </div>
 
     <!-- RIGHT COLUMN: 4 STACKED CARDS -->
     <div class="right-col">
       <!-- 1. Current Step Card (Forest Green) -->
-      <div class="card-current-step">
+      <div class="card-current-step" id="card-current-step" data-step-type="ready" aria-live="polite">
         <div class="cs-header-row">
           <span class="cs-tag">CURRENT STEP</span>
           <span class="cs-badge" id="explanation-badge">Ready</span>
@@ -222,7 +269,13 @@
 
       <!-- 2. Solver Statistics Card (White) -->
       <div class="card-stats">
-        <h3 class="section-title">Solver statistics</h3>
+        <div class="stats-header-row">
+          <h3 class="section-title">Solver statistics</h3>
+          <span class="stats-completion-badge" id="stats-completion-badge">0% solved</span>
+        </div>
+        <div class="stats-progress-track" aria-hidden="true">
+          <div class="stats-progress-fill" id="stats-progress-fill"></div>
+        </div>
         <div class="stats-grid">
           <div class="stat-col">
             <div class="stat-num" id="st-place">0</div>
@@ -255,7 +308,7 @@
       <div class="card-stack">
         <div class="stack-header-row">
           <div class="stack-title-group">
-            <h3 class="section-title" style="margin-bottom:0;">Call stack</h3>
+            <h3 class="section-title">Call stack</h3>
             <span class="stack-sub-pill">Memory Stack · LIFO</span>
           </div>
           <span class="stack-meta" id="stack-frame-count">0 FRAMES</span>
@@ -286,32 +339,36 @@
         <h3 class="section-title">A guide to the solver</h3>
         <div class="guide-legend-grid">
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-given);"></span>
+            <span class="legend-dot legend-dot--given" aria-hidden="true"></span>
             <span>Given</span>
           </div>
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-naked);"></span>
+            <span class="legend-dot legend-dot--naked" aria-hidden="true"></span>
             <span>Naked single</span>
           </div>
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-hidden);"></span>
+            <span class="legend-dot legend-dot--hidden" aria-hidden="true"></span>
             <span>Hidden single</span>
           </div>
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-guess);"></span>
+            <span class="legend-dot legend-dot--guess" aria-hidden="true"></span>
             <span>Guess (MRV)</span>
           </div>
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-contra);"></span>
+            <span class="legend-dot legend-dot--contra" aria-hidden="true"></span>
             <span>Contradiction</span>
           </div>
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-back);"></span>
+            <span class="legend-dot legend-dot--back" aria-hidden="true"></span>
             <span>Backtrack</span>
           </div>
           <div class="legend-item">
-            <span class="legend-dot" style="background: var(--c-solved);"></span>
+            <span class="legend-dot legend-dot--solved" aria-hidden="true"></span>
             <span>Solved</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-dot legend-dot--focus" aria-hidden="true"></span>
+            <span>Unit peer</span>
           </div>
         </div>
       </div>
@@ -331,14 +388,16 @@
   <!-- ══════════════════════ MODALS ══════════════════════ -->
 
   <!-- 1. How It Works / Authors Modal -->
-  <div class="modal-backdrop" id="how-modal">
+  <div class="modal-backdrop" id="how-modal" role="dialog" aria-modal="true" aria-labelledby="how-modal-title">
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">How It Works &amp; Research Architecture</h2>
+          <h2 class="modal-title" id="how-modal-title">How It Works &amp; Research Architecture</h2>
           <p class="modal-sub">Generic Sudoku Solver Using Constraint Propagation · SudokuSolverOptimized.java (17 Sept 2026)</p>
         </div>
-        <button class="modal-close-btn" id="how-modal-close">✕</button>
+        <button type="button" class="modal-close-btn" id="how-modal-close" aria-label="Close How It Works modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
       <div class="quote-box">
@@ -400,50 +459,53 @@
           </a>
         </div>
         <a class="btn-readme-link" href="https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/" target="_blank" rel="noopener noreferrer">
-          Read README Notes ↗
+          <span>Read README Notes</span>
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 10.5 11.5 4.5M7 4.5h4.5V9"/></svg>
         </a>
       </div>
 
       <div class="modal-actions">
-        <button class="btn-hero-solid" id="how-modal-ok">Got it</button>
+        <button type="button" class="btn-hero-solid" id="how-modal-ok">Got it</button>
       </div>
     </div>
   </div>
 
   <!-- 2. Edit My Puzzles Modal -->
-  <div class="modal-backdrop" id="manage-modal">
+  <div class="modal-backdrop" id="manage-modal" role="dialog" aria-modal="true" aria-labelledby="manage-modal-title">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">My Puzzles &amp; Board Editor</h2>
+          <h2 class="modal-title" id="manage-modal-title">My Puzzles &amp; Board Editor</h2>
           <p class="modal-sub">Save custom boards or edit the active grid interactively.</p>
         </div>
-        <button class="modal-close-btn" id="manage-close">✕</button>
+        <button type="button" class="modal-close-btn" id="manage-close" aria-label="Close My Puzzles modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
       <div class="modal-btn-row">
-        <button class="btn-hero-solid" id="btn-toggle-edit-mode" style="flex:1; justify-content:center;">
+        <button type="button" class="btn-hero-solid modal-btn-fill" id="btn-toggle-edit-mode">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3 8-8Z"/>
             <path d="m10 4 2 2"/>
           </svg>
-          Edit Grid Interactively
+          <span>Edit Grid Interactively</span>
         </button>
-        <button class="btn-hero-outline" id="btn-clear-grid" style="justify-content:center;">
+        <button type="button" class="btn-hero-outline modal-btn-center" id="btn-clear-grid">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2.5 4.5h11"/>
             <path d="M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5"/>
             <path d="M4 4.5 4.7 13a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4.5"/>
           </svg>
-          Clear Grid
+          <span>Clear Grid</span>
         </button>
-        <button class="btn-hero-outline" id="btn-save-current" style="flex:1; justify-content:center;">
+        <button type="button" class="btn-hero-outline modal-btn-fill" id="btn-save-current">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 2.5h8.2L13.5 4.8V13a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .8-.8Z"/>
             <path d="M5.2 2.5v3.3h5V2.5"/>
             <path d="M5.2 13.8V9.5h5.6v4.3"/>
           </svg>
-          Save Current Board
+          <span>Save Current Board</span>
         </button>
       </div>
 
@@ -453,61 +515,69 @@
       </div>
 
       <div class="modal-actions">
-        <button class="btn-hero-outline" id="manage-close-btn">Close</button>
+        <button type="button" class="btn-hero-outline" id="manage-close-btn">Close</button>
       </div>
     </div>
   </div>
 
   <!-- 3. Paste Puzzle Modal -->
-  <div class="modal-backdrop" id="paste-modal">
+  <div class="modal-backdrop" id="paste-modal" role="dialog" aria-modal="true" aria-labelledby="paste-title">
     <div class="modal-card">
       <div class="modal-header">
         <div>
           <h2 class="modal-title" id="paste-title">Paste 9×9 Puzzle</h2>
           <p class="modal-sub" id="paste-sub">Digits 1–9 for clues, <code>0</code> or <code>.</code> for blanks. Whitespace ignored.</p>
         </div>
-        <button class="modal-close-btn" id="paste-cancel-x">✕</button>
+        <button type="button" class="modal-close-btn" id="paste-cancel-x" aria-label="Close Paste Puzzle modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
+      <label class="sr-only" for="paste-input">Puzzle string input</label>
       <textarea id="paste-input" rows="4" class="modal-textarea" placeholder="530070000600195000098000060800060003400803001700020006060000280000419005000080079"></textarea>
-      <div id="paste-error" class="modal-error"></div>
+      <div id="paste-error" class="modal-error" role="alert"></div>
 
       <div class="modal-actions">
-        <button class="btn-hero-outline" id="paste-cancel">Cancel</button>
-        <button class="btn-hero-solid" id="paste-ok">Load &amp; Solve</button>
+        <button type="button" class="btn-hero-outline" id="paste-cancel">Cancel</button>
+        <button type="button" class="btn-hero-solid" id="paste-ok">Load &amp; Solve</button>
       </div>
     </div>
   </div>
 
   <!-- 4. Save Puzzle Modal -->
-  <div class="modal-backdrop" id="save-modal">
+  <div class="modal-backdrop" id="save-modal" role="dialog" aria-modal="true" aria-labelledby="save-modal-title">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">Save Current Puzzle</h2>
+          <h2 class="modal-title" id="save-modal-title">Save Current Puzzle</h2>
           <p class="modal-sub">Choose a label to save this puzzle and its dimensions to browser storage.</p>
         </div>
-        <button class="modal-close-btn" id="save-cancel-x">✕</button>
+        <button type="button" class="modal-close-btn" id="save-cancel-x" aria-label="Close Save Puzzle modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
+      <label class="field-label" for="save-name">Puzzle label</label>
       <input type="text" id="save-name" class="modal-input" placeholder="e.g. Tough Newspaper Sudoku #42">
 
       <div class="modal-actions">
-        <button class="btn-hero-outline" id="save-cancel">Cancel</button>
-        <button class="btn-hero-solid" id="save-ok">Save</button>
+        <button type="button" class="btn-hero-outline" id="save-cancel">Cancel</button>
+        <button type="button" class="btn-hero-solid" id="save-ok">Save</button>
       </div>
     </div>
   </div>
 
   <!-- 5. Custom Size Modal -->
-  <div class="modal-backdrop" id="size-modal">
+  <div class="modal-backdrop" id="size-modal" role="dialog" aria-modal="true" aria-labelledby="size-modal-title">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">Custom Puzzle Dimensions</h2>
+          <h2 class="modal-title" id="size-modal-title">Custom Puzzle Dimensions</h2>
           <p class="modal-sub">Choose sub-grid dimensions (boxRows × boxCols). Board dimension N = R × C up to 64.</p>
         </div>
-        <button class="modal-close-btn" id="size-cancel-x">✕</button>
+        <button type="button" class="modal-close-btn" id="size-cancel-x" aria-label="Close Custom Size modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
       <div class="custom-size-grid">
@@ -524,25 +594,27 @@
       <div id="custom-size-preview" class="custom-size-preview">
         Grid Size: <strong>9 × 9</strong> (81 cells) · Values <strong>1–9</strong> · <strong>27</strong> units (3×3 sub-grids)
       </div>
-      <div id="size-error" class="modal-error"></div>
+      <div id="size-error" class="modal-error" role="alert"></div>
 
       <div class="modal-actions">
-        <button class="btn-hero-outline" id="size-cancel">Cancel</button>
-        <button class="btn-hero-outline" id="size-apply-empty">Empty Grid (Edit)</button>
-        <button class="btn-hero-solid" id="size-apply-generate">Generate &amp; Solve</button>
+        <button type="button" class="btn-hero-outline" id="size-cancel">Cancel</button>
+        <button type="button" class="btn-hero-outline" id="size-apply-empty">Empty Grid (Edit)</button>
+        <button type="button" class="btn-hero-solid" id="size-apply-generate">Generate &amp; Solve</button>
       </div>
     </div>
   </div>
 
   <!-- 6. How Human Brain Approaches Modal -->
-  <div class="modal-backdrop" id="human-brain-modal">
+  <div class="modal-backdrop" id="human-brain-modal" role="dialog" aria-modal="true" aria-labelledby="human-brain-title">
     <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">How the Human Brain Approaches Sudoku</h2>
+          <h2 class="modal-title" id="human-brain-title">How the Human Brain Approaches Sudoku</h2>
           <p class="modal-sub">How human intuition maps directly to this solver's logic across any board size</p>
         </div>
-        <button class="modal-close-btn" id="human-brain-close">✕</button>
+        <button type="button" class="modal-close-btn" id="human-brain-close" aria-label="Close How the Human Brain Approaches modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
       <div class="quote-box">
@@ -551,7 +623,7 @@
 
       <div class="brain-steps-list">
         <div class="brain-step-card">
-          <div class="brain-step-num">1</div>
+          <div class="brain-step-num" aria-hidden="true">1</div>
           <div>
             <div class="brain-step-title">Cross-Out Elimination (Candidate Bitmasks)</div>
             <div class="brain-step-meta">
@@ -562,7 +634,7 @@
         </div>
 
         <div class="brain-step-card">
-          <div class="brain-step-num">2</div>
+          <div class="brain-step-num" aria-hidden="true">2</div>
           <div>
             <div class="brain-step-title">Spot the Lone Survivor (Naked Single)</div>
             <div class="brain-step-meta">
@@ -573,7 +645,7 @@
         </div>
 
         <div class="brain-step-card">
-          <div class="brain-step-num">3</div>
+          <div class="brain-step-num" aria-hidden="true">3</div>
           <div>
             <div class="brain-step-title">Hunt for a Digit's Only Home (Hidden Single)</div>
             <div class="brain-step-meta">
@@ -584,7 +656,7 @@
         </div>
 
         <div class="brain-step-card">
-          <div class="brain-step-num">4</div>
+          <div class="brain-step-num" aria-hidden="true">4</div>
           <div>
             <div class="brain-step-title">Pencil Marks &amp; Best-Odds Guessing (MRV)</div>
             <div class="brain-step-meta">
@@ -595,7 +667,7 @@
         </div>
 
         <div class="brain-step-card">
-          <div class="brain-step-num">5</div>
+          <div class="brain-step-num" aria-hidden="true">5</div>
           <div>
             <div class="brain-step-title">Spot Dead Ends &amp; Rewind (Contradiction &amp; Backtrack)</div>
             <div class="brain-step-meta">
@@ -616,22 +688,24 @@
       </div>
 
       <div class="modal-actions">
-        <button class="btn-hero-solid" id="human-brain-ok">Got it</button>
+        <button type="button" class="btn-hero-solid" id="human-brain-ok">Got it</button>
       </div>
     </div>
   </div>
 
   <!-- 7. Search Order & Method Comparison Modal (Idea C) -->
-  <div class="modal-backdrop" id="compare-modal">
+  <div class="modal-backdrop" id="compare-modal" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
     <div class="modal-card modal-xl">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">Search Order &amp; Method Comparison</h2>
+          <h2 class="modal-title" id="compare-modal-title">Search Order &amp; Method Comparison</h2>
           <p class="modal-sub" id="compare-modal-sub">
             Visual search-path overlay &amp; live telemetry comparing traditional solvers against our approach
           </p>
         </div>
-        <button class="modal-close-btn" id="compare-modal-close" aria-label="Close comparison">✕</button>
+        <button type="button" class="modal-close-btn" id="compare-modal-close" aria-label="Close Search Order and Method Comparison modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
 
       <div class="compare-toolbar">
@@ -644,21 +718,23 @@
 
         <div class="compare-controls-bar">
           <div class="compare-seg-group" role="tablist" aria-label="Overlay visualization mode">
-            <button class="compare-seg-btn active" id="btn-mode-order" data-mode="order" role="tab" aria-selected="true">
+            <button type="button" class="compare-seg-btn active" id="btn-mode-order" data-mode="order" role="tab" aria-selected="true">
               Search order (#1 → #k)
             </button>
-            <button class="compare-seg-btn" id="btn-mode-touches" data-mode="touches" role="tab" aria-selected="false">
+            <button type="button" class="compare-seg-btn" id="btn-mode-touches" data-mode="touches" role="tab" aria-selected="false">
               Rewrites heatmap
             </button>
           </div>
 
-          <button class="btn-control btn-control-play compare-anim-btn" id="btn-compare-animate" title="Evaluate all 6 solving methods and animate their paths">
-            ▶ Animate path
+          <button type="button" class="btn-control btn-control-play compare-anim-btn" id="btn-compare-animate" title="Evaluate all 6 solving methods and animate their paths">
+            <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><polygon points="5,3.2 12.8,8 5,12.8" fill="currentColor"/></svg>
+            <span class="btn-compare-anim-label">Animate path</span>
           </button>
-          <button class="btn-control compare-stop-btn" id="btn-compare-stop" style="display:none;" title="Stop currently running solvers">
-            ⏹ Stop
+          <button type="button" class="btn-control compare-stop-btn is-hidden" id="btn-compare-stop" title="Stop currently running solvers">
+            <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/></svg>
+            <span>Stop</span>
           </button>
-          <span class="compare-status-pill" id="compare-run-status">Ready · click Animate path</span>
+          <span class="compare-status-pill" id="compare-run-status" role="status" aria-live="polite">Ready · click Animate path</span>
         </div>
       </div>
 
@@ -670,7 +746,7 @@
         <!-- 6 method cards populated via JS -->
       </div>
 
-      <div class="modal-section-heading" style="margin-top: 1.25rem;">Quantitative Comparison on This Puzzle</div>
+      <div class="modal-section-heading compare-section-heading">Quantitative Comparison on This Puzzle</div>
       <div class="compare-table-scroll">
         <table class="compare-table" id="compare-table">
           <thead>
@@ -696,8 +772,8 @@
       </div>
 
       <div class="modal-actions">
-        <button class="btn-hero-outline" id="compare-sync-board" style="display:none;">Load this puzzle on main board</button>
-        <button class="btn-hero-solid" id="compare-modal-ok">Done</button>
+        <button type="button" class="btn-hero-outline is-hidden" id="compare-sync-board">Load this puzzle on main board</button>
+        <button type="button" class="btn-hero-solid" id="compare-modal-ok">Done</button>
       </div>
     </div>
   </div>

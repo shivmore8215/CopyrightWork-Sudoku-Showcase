@@ -31,10 +31,19 @@
   let showPencil = false;
   let editMode = false;
   let editBoard = new Int32Array(currentN * currentN);
+  let preEditState = null;
   let editTypedFresh = false;
   let loadedStr = '';
   let currentPuzzleMeta = PUZZLES_BY_SIZE['3x3'].find(p => p.name === 'Medium') || PUZZLES_BY_SIZE['3x3'][1];
   let noticeTimer = null;
+  const modalStack = [];
+  const modalOpenerMap = new Map();
+
+  const NAV_MODAL_MAP = {
+    'how-modal': 'btn-how-it-works',
+    'human-brain-modal': 'btn-human-brain',
+    'compare-modal': 'btn-compare-methods'
+  };
 
   const $ = id => document.getElementById(id);
 
@@ -86,6 +95,8 @@
         el.dataset.baseClass = classes.join(' ');
         el.dataset.row = String(r);
         el.dataset.col = String(c);
+        el.setAttribute('role', 'gridcell');
+        el.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}`);
         el.addEventListener('click', onCellClick);
         frag.appendChild(el);
       }
@@ -252,7 +263,11 @@
       cell.innerHTML = '';
       if (val) {
         cell.textContent = String(val);
-      } else if (showPencil && candMasks && candMasks[code]) {
+        cell.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}: ${val}${isGiven ? ', given clue' : ''}`);
+      } else {
+        cell.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}: empty`);
+      }
+      if (!val && showPencil && candMasks && candMasks[code]) {
         const mask = candMasks[code];
         const wrap = document.createElement('div');
         wrap.className = 'pencil-wrap';
@@ -266,23 +281,30 @@
       }
     });
 
+    const filledCount = board.reduce((acc, v) => acc + (v !== 0 ? 1 : 0), 0);
+    const progEl = $('board-progress-pill');
+    if (progEl) progEl.textContent = `${filledCount} / ${total}`;
+
     renderCurrentStepCard(step, idx);
     renderStack(step);
-    updateStats(idx);
+    updateStats(idx, filledCount, total);
     updateScrubber(idx);
   }
 
   function renderCurrentStepCard(step, idx) {
+    const stepCard = $('card-current-step');
     if (editMode) {
+      if (stepCard) stepCard.setAttribute('data-step-type', 'edit');
       $('explanation-badge').textContent = 'Edit Mode';
       $('step-headline').textContent = `Editing ${currentN}×${currentN} Grid`;
       $('explanation-text').textContent = currentN <= 9
-        ? `Click any cell and type 1–${currentN} (0 or Backspace clears). Press Enter or "Done Editing" to solve.`
-        : `Click any cell and type 1–${currentN} (two digits supported, 0/Backspace clears). Press Enter or "Done Editing" to solve.`;
+        ? `Click any cell and type 1–${currentN} or tap the keypad below (0 or Erase clears). Click "Done & Solve" to run the solver.`
+        : `Click any cell and type 1–${currentN} or tap the keypad below (two digits supported). Click "Done & Solve" to run the solver.`;
       return;
     }
 
     if (idx === 0 && step.type === EV.GIVEN) {
+      if (stepCard) stepCard.setAttribute('data-step-type', 'ready');
       $('explanation-badge').textContent = 'Ready';
       $('step-headline').textContent = 'See the logic unfold.';
       $('explanation-text').textContent = `Press Play or use the arrow keys to explore each solver decision on this ${currentN}×${currentN} board (${currentBoxRows}×${currentBoxCols} sub-grids).`;
@@ -300,6 +322,7 @@
       unsolvable: 'Unsolvable'
     };
 
+    if (stepCard) stepCard.setAttribute('data-step-type', step.type || 'ready');
     $('explanation-badge').textContent = EV_NAMES[step.type] || step.type;
     $('step-headline').textContent = step.title || `Step ${idx + 1}`;
     $('explanation-text').innerHTML = step.explainLong || step.explainShort || '';
@@ -471,9 +494,19 @@
       item.appendChild(body);
 
       if (!frame.isRoot && frame.row !== null && frame.col !== null) {
-        item.addEventListener('click', () => {
+        const highlightFrameCell = () => {
           document.querySelectorAll('.cell').forEach(cl => cl.classList.remove('active-cell'));
           getCell(frame.row, frame.col)?.classList.add('active-cell');
+        };
+        item.tabIndex = 0;
+        item.setAttribute('role', 'button');
+        item.setAttribute('aria-label', `${fnLabel} (${badgeText}). Activate to highlight row ${frame.row + 1} column ${frame.col + 1}.`);
+        item.addEventListener('click', highlightFrameCell);
+        item.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            highlightFrameCell();
+          }
         });
       }
 
@@ -484,7 +517,7 @@
     if (scrollArea) scrollArea.scrollTop = 0;
   }
 
-  function updateStats(idx) {
+  function updateStats(idx, filledCount, totalCount) {
     if (!steps.length) return;
     let place = 0, naked = 0, hidden = 0, guess = 0, back = 0, maxD = 0;
     const end = Math.min(idx + 1, steps.length);
@@ -504,6 +537,18 @@
     $('st-guess').textContent = guess;
     $('st-back').textContent = back;
     $('st-depth').textContent = maxD;
+
+    const total = totalCount || (currentN * currentN);
+    const board = steps[idx]?.board;
+    const filled = typeof filledCount === 'number'
+      ? filledCount
+      : (board ? board.reduce((acc, v) => acc + (v !== 0 ? 1 : 0), 0) : 0);
+    const pct = total > 0 ? Math.round((filled / total) * 100) : 0;
+
+    const compBadge = $('stats-completion-badge');
+    const compFill = $('stats-progress-fill');
+    if (compBadge) compBadge.textContent = `${pct}% filled`;
+    if (compFill) compFill.style.width = `${pct}%`;
   }
 
   function updateScrubber(idx) {
@@ -511,16 +556,44 @@
     const maxIdx = Math.max(0, steps.length - 1);
     s.max = maxIdx;
     s.value = idx;
+    const pct = maxIdx > 0 ? ((idx / maxIdx) * 100).toFixed(2) : '0';
+    s.style.setProperty('--scrub-pct', `${pct}%`);
+    s.setAttribute('aria-valuetext', `Step ${idx} of ${maxIdx}`);
     $('step-counter-label').textContent = `Step ${idx} of ${maxIdx}`;
+
+    const atStart = idx <= 0 || editMode;
+    const atEnd = idx >= maxIdx || editMode;
+    if ($('btn-reset')) $('btn-reset').disabled = atStart;
+    if ($('btn-back')) $('btn-back').disabled = atStart;
+    if ($('btn-fwd')) $('btn-fwd').disabled = atEnd;
+    if ($('btn-play')) $('btn-play').disabled = editMode || maxIdx === 0;
   }
 
   /* ═══════════════════════════════════════════════════════════════════
      PLAYBACK ENGINE
   ═══════════════════════════════════════════════════════════════════ */
   const SPEED_DELAYS = [1200, 600, 280, 120, 50, 20, 8, 3];
+  const SPEED_LABELS = ['0.2×', '0.4×', '0.7×', '1.0×', '1.5×', '2.5×', '4.0×', 'Max'];
+
+  function updateSpeedLabel() {
+    const v = +($('speed-slider')?.value || 4);
+    const lbl = $('speed-value-label');
+    if (lbl) lbl.textContent = SPEED_LABELS[Math.max(0, Math.min(7, v - 1))];
+  }
+
   function getDelay() {
     const v = +$('speed-slider').value;
     return SPEED_DELAYS[Math.max(0, Math.min(7, v - 1))];
+  }
+
+  function setPlayButtonState(playing) {
+    const btn = $('btn-play');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    btn.setAttribute('aria-label', playing ? 'Pause solver steps' : 'Play solver steps');
+    btn.innerHTML = playing
+      ? `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="4.2" y="3.2" width="2.6" height="9.6" rx="0.6" fill="currentColor"/><rect x="9.2" y="3.2" width="2.6" height="9.6" rx="0.6" fill="currentColor"/></svg><span>Pause</span>`
+      : `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><polygon points="5,3.2 12.6,8 5,12.8" fill="currentColor"/></svg><span>Play</span>`;
   }
 
   function playTick() {
@@ -536,7 +609,7 @@
     if (isPlaying || editMode) return;
     if (currentStep >= steps.length - 1) applyStep(0);
     isPlaying = true;
-    $('btn-play').textContent = 'Pause';
+    setPlayButtonState(true);
     playTick();
   }
 
@@ -544,7 +617,7 @@
     if (!isPlaying) return;
     clearTimeout(playTimer);
     isPlaying = false;
-    $('btn-play').textContent = 'Play';
+    setPlayButtonState(false);
   }
 
   function togglePlay() {
@@ -620,6 +693,31 @@
   /* ═══════════════════════════════════════════════════════════════════
      DROPDOWNS: SIZE SELECTOR & LOAD PUZZLE
   ═══════════════════════════════════════════════════════════════════ */
+  function setDropdownOpen(dd, trigger, open) {
+    if (!dd) return;
+    dd.classList.toggle('open', open);
+    if (trigger) trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      positionDropdown(dd);
+    } else if (dd.style) {
+      dd.style.left = '';
+      dd.style.right = '';
+    }
+  }
+
+  function closeAllDropdowns(restoreTrigger) {
+    const sizeDd = $('size-dropdown');
+    const puzzleDd = $('puzzle-dropdown');
+    if (sizeDd?.classList.contains('open')) {
+      setDropdownOpen(sizeDd, $('btn-size-trigger'), false);
+      if (restoreTrigger) $('btn-size-trigger')?.focus();
+    }
+    if (puzzleDd?.classList.contains('open')) {
+      setDropdownOpen(puzzleDd, $('btn-load-trigger'), false);
+      if (restoreTrigger) $('btn-load-trigger')?.focus();
+    }
+  }
+
   function buildSizeDropdown() {
     const dd = $('size-dropdown');
     if (!dd) return;
@@ -637,6 +735,8 @@
       const isActive = preset.key === activeKey;
       if (isActive) matchedPreset = true;
       const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'menuitem');
       btn.className = 'dropdown-item' + (isActive ? ' active' : '');
       btn.innerHTML = `
         <div class="dropdown-item-title">
@@ -646,7 +746,7 @@
         <span class="dropdown-item-desc">${preset.desc}</span>
       `;
       btn.addEventListener('click', () => {
-        dd.classList.remove('open');
+        setDropdownOpen(dd, $('btn-size-trigger'), false);
         setBoardSize(preset.boxRows, preset.boxCols, { autoLoadFirst: true });
       });
       dd.appendChild(btn);
@@ -670,6 +770,8 @@
     dd.appendChild(divider);
 
     const customBtn = document.createElement('button');
+    customBtn.type = 'button';
+    customBtn.setAttribute('role', 'menuitem');
     customBtn.className = 'dropdown-item';
     customBtn.innerHTML = `
       <div class="dropdown-item-title">
@@ -678,7 +780,7 @@
       <span class="dropdown-item-desc">Any boxRows × boxCols up to N = 64</span>
     `;
     customBtn.addEventListener('click', () => {
-      dd.classList.remove('open');
+      setDropdownOpen(dd, $('btn-size-trigger'), false);
       $('custom-box-rows').value = String(currentBoxRows);
       $('custom-box-cols').value = String(currentBoxCols);
       updateCustomSizePreview();
@@ -699,6 +801,8 @@
     const list = PUZZLES_BY_SIZE[sizeKey()] || [];
     list.forEach(p => {
       const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'menuitem');
       btn.className = 'dropdown-item' + (currentPuzzleMeta && currentPuzzleMeta.name === p.name ? ' active' : '');
       btn.innerHTML = `
         <div class="dropdown-item-title">
@@ -707,7 +811,7 @@
         <span class="dropdown-item-desc">${p.sub}</span>
       `;
       btn.addEventListener('click', () => {
-        dd.classList.remove('open');
+        setDropdownOpen(dd, $('btn-load-trigger'), false);
         loadAndSolve(p.str, p);
         buildPuzzleDropdown();
       });
@@ -721,10 +825,12 @@
     }
 
     const genBtn = document.createElement('button');
+    genBtn.type = 'button';
+    genBtn.setAttribute('role', 'menuitem');
     genBtn.className = 'dropdown-item';
     genBtn.innerHTML = `
       <div class="dropdown-item-title">
-        <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+        <span class="dropdown-item-inline">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.2"/>
             <circle cx="5.5" cy="5.5" r="0.8" fill="currentColor" stroke="none"/>
@@ -733,13 +839,13 @@
             <circle cx="5.5" cy="10.5" r="0.8" fill="currentColor" stroke="none"/>
             <circle cx="10.5" cy="10.5" r="0.8" fill="currentColor" stroke="none"/>
           </svg>
-          Generate Random ${currentN}×${currentN} Puzzle
+          <span>Generate Random ${currentN}×${currentN} Puzzle</span>
         </span>
       </div>
       <span class="dropdown-item-desc">Create &amp; solve a fresh ${currentBoxRows}×${currentBoxCols} board</span>
     `;
     genBtn.addEventListener('click', () => {
-      dd.classList.remove('open');
+      setDropdownOpen(dd, $('btn-load-trigger'), false);
       const generated = generatePuzzle(currentBoxRows, currentBoxCols);
       loadBoardAndSolve(generated, {
         name: `Random ${currentN}×${currentN}`,
@@ -750,6 +856,8 @@
     dd.appendChild(genBtn);
 
     const pasteBtn = document.createElement('button');
+    pasteBtn.type = 'button';
+    pasteBtn.setAttribute('role', 'menuitem');
     pasteBtn.className = 'dropdown-item';
     pasteBtn.innerHTML = `
       <div class="dropdown-item-title">
@@ -758,7 +866,7 @@
       <span class="dropdown-item-desc">Load any custom ${currentN * currentN}-cell puzzle</span>
     `;
     pasteBtn.addEventListener('click', () => {
-      dd.classList.remove('open');
+      setDropdownOpen(dd, $('btn-load-trigger'), false);
       openPasteModal();
     });
     dd.appendChild(pasteBtn);
@@ -821,7 +929,7 @@
     list.innerHTML = '';
 
     if (!saved.length) {
-      list.innerHTML = '<p style="font-size:0.8rem; color:var(--text-muted); padding:0.5rem 0;">No custom saved puzzles yet.</p>';
+      list.innerHTML = '<p class="saved-empty-msg">No custom saved puzzles yet. Click "Save Current Board" above to bookmark one.</p>';
       return;
     }
 
@@ -832,13 +940,13 @@
       const row = document.createElement('div');
       row.className = 'saved-row';
       row.innerHTML = `
-        <div>
+        <div class="saved-row-info">
           <span class="saved-row-name">${p.name}</span>
           <span class="saved-row-size">${sn}×${sn} (${br}×${bc})</span>
         </div>
-        <div style="display:flex; gap:0.4rem;">
-          <button class="btn-control" style="padding:0.25rem 0.6rem; font-size:0.75rem;" data-act="load">Load</button>
-          <button class="btn-control" style="padding:0.25rem 0.6rem; font-size:0.75rem; color:#dc2626;" data-act="del">Delete</button>
+        <div class="saved-row-actions">
+          <button type="button" class="btn-control btn-saved-action" data-act="load">Load</button>
+          <button type="button" class="btn-control btn-saved-action btn-saved-delete" data-act="del">Delete</button>
         </div>
       `;
 
@@ -864,28 +972,103 @@
   /* ═══════════════════════════════════════════════════════════════════
      INTERACTIVE GRID EDIT MODE
   ═══════════════════════════════════════════════════════════════════ */
+  function updateEditCellIndicator() {
+    const pill = $('edit-cell-pill');
+    if (!pill) return;
+    if (window._editRC) {
+      const [r, c] = window._editRC;
+      const val = editBoard[r * currentN + c];
+      pill.textContent = val ? `R${r + 1}C${c + 1} = ${val}` : `Editing R${r + 1}C${c + 1}`;
+    } else {
+      pill.textContent = 'Select any cell';
+    }
+  }
+
+  function applyDigitToActiveEditCell(val) {
+    if (!editMode) return;
+    if (!window._editRC) {
+      window._editRC = [0, 0];
+      getCell(0, 0)?.classList.add('active-cell');
+    }
+    const [r, c] = window._editRC;
+    const idx = r * currentN + c;
+    editBoard[idx] = val;
+    const cellEl = getCell(r, c);
+    if (cellEl) {
+      cellEl.textContent = val ? String(val) : '';
+      cellEl.setAttribute('aria-label', val ? `Row ${r + 1} Column ${c + 1}: ${val}` : `Row ${r + 1} Column ${c + 1}: empty`);
+    }
+    editTypedFresh = false;
+    validateEdit();
+  }
+
+  function renderEditKeypad() {
+    const pad = $('edit-keypad');
+    if (!pad) return;
+    pad.innerHTML = '';
+
+    if (currentN > 25) {
+      const tip = document.createElement('span');
+      tip.className = 'edit-keypad-hint';
+      tip.textContent = `Large ${currentN}×${currentN} grid: type digits 1–${currentN} on your keyboard.`;
+      pad.appendChild(tip);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (let v = 1; v <= currentN; v++) {
+        const keyBtn = document.createElement('button');
+        keyBtn.type = 'button';
+        keyBtn.className = 'edit-key-btn';
+        keyBtn.textContent = String(v);
+        keyBtn.setAttribute('aria-label', `Enter ${v}`);
+        keyBtn.addEventListener('click', () => applyDigitToActiveEditCell(v));
+        frag.appendChild(keyBtn);
+      }
+      pad.appendChild(frag);
+    }
+
+    const eraseBtn = document.createElement('button');
+    eraseBtn.type = 'button';
+    eraseBtn.className = 'edit-key-btn edit-key-erase';
+    eraseBtn.textContent = 'Erase';
+    eraseBtn.setAttribute('aria-label', 'Clear selected cell');
+    eraseBtn.addEventListener('click', () => applyDigitToActiveEditCell(0));
+    pad.appendChild(eraseBtn);
+  }
+
   function toggleEditMode(forceState, opts = {}) {
-    const { skipSolve = false } = opts;
+    const { skipSolve = false, cancel = false } = opts;
     const nextState = forceState !== undefined ? forceState : !editMode;
     if (nextState === editMode) return;
 
     editMode = nextState;
     const toggleBtn = $('btn-toggle-edit-mode');
     const heroEditBtn = $('btn-edit-puzzles');
+    const heroEditLabel = $('btn-edit-puzzles-label');
+    const editBar = $('edit-mode-bar');
 
     if (toggleBtn) {
       toggleBtn.innerHTML = editMode
-        ? '✓ Done Editing (Solve Grid)'
-        : `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3 8-8Z"/><path d="m10 4 2 2"/></svg> Edit Grid Interactively`;
+        ? `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-6"/></svg><span>Done Editing (Solve Grid)</span>`
+        : `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3 8-8Z"/><path d="m10 4 2 2"/></svg><span>Edit Grid Interactively</span>`;
     }
-    if (heroEditBtn) {
-      heroEditBtn.textContent = editMode ? '✓ Done Editing (Solve)' : 'Edit My Puzzles';
-      heroEditBtn.classList.toggle('editing-active', editMode);
+    if (heroEditLabel) {
+      heroEditLabel.textContent = editMode ? 'Done & Solve' : 'Edit My Puzzles';
+    } else if (heroEditBtn) {
+      heroEditBtn.textContent = editMode ? 'Done & Solve' : 'Edit My Puzzles';
     }
+    if (heroEditBtn) heroEditBtn.classList.toggle('editing-active', editMode);
+    if (editBar) editBar.hidden = !editMode;
 
     if (!editMode) {
       window._editRC = null;
       editTypedFresh = false;
+      if (cancel && preEditState) {
+        const restored = preEditState;
+        preEditState = null;
+        loadBoardAndSolve(restored.board, restored.meta);
+        return;
+      }
+      preEditState = null;
       if (!skipSolve) {
         loadBoardAndSolve(editBoard.slice(), {
           name: `Custom ${currentN}×${currentN} Board`,
@@ -896,11 +1079,14 @@
     }
 
     stopPlay();
-    if (steps.length && steps[0].board && steps[0].board.length === currentN * currentN) {
-      editBoard = steps[0].board.slice();
-    } else {
-      editBoard = new Int32Array(currentN * currentN);
-    }
+    const baseBoard = (steps.length && steps[0].board && steps[0].board.length === currentN * currentN)
+      ? steps[0].board.slice()
+      : new Int32Array(currentN * currentN);
+    preEditState = {
+      board: baseBoard.slice(),
+      meta: currentPuzzleMeta ? { ...currentPuzzleMeta } : null
+    };
+    editBoard = baseBoard.slice();
 
     document.querySelectorAll('.cell').forEach(cell => {
       const r = +cell.dataset.row;
@@ -908,15 +1094,20 @@
       const val = editBoard[r * currentN + c];
       cell.textContent = val ? String(val) : '';
       cell.className = (cell.dataset.baseClass || 'cell') + ' edit-mode';
+      cell.setAttribute('aria-label', val ? `Row ${r + 1} Column ${c + 1}: ${val}` : `Row ${r + 1} Column ${c + 1}: empty`);
     });
-    validateEdit();
-    window._editRC = null;
+
+    window._editRC = [0, 0];
+    getCell(0, 0)?.classList.add('active-cell');
     editTypedFresh = false;
+    renderEditKeypad();
+    validateEdit();
     closeModal('manage-modal');
     renderCurrentStepCard(steps[0] || {}, 0);
+    updateScrubber(currentStep);
     showNotice(currentN <= 9
-      ? `Click any cell and type 1–${currentN} or 0/Backspace to edit.`
-      : `Click any cell and type 1–${currentN} (multi-digit supported) or 0/Backspace.`);
+      ? `Click any cell and type 1–${currentN} or tap the keypad below.`
+      : `Click any cell and type 1–${currentN} (multi-digit supported) or tap the keypad below.`);
   }
 
   function onCellClick() {
@@ -927,6 +1118,7 @@
     editTypedFresh = false;
     document.querySelectorAll('.cell').forEach(cl => cl.classList.remove('active-cell'));
     this.classList.add('active-cell');
+    updateEditCellIndicator();
   }
 
   function moveEdit(r, c, dr, dc) {
@@ -936,6 +1128,7 @@
     editTypedFresh = false;
     document.querySelectorAll('.cell').forEach(cl => cl.classList.remove('active-cell'));
     getCell(nr, nc)?.classList.add('active-cell');
+    updateEditCellIndicator();
   }
 
   function validateEdit() {
@@ -947,13 +1140,76 @@
       cell.classList.remove('edit-conflict');
       if (conf.has(code)) cell.classList.add('edit-conflict');
     });
+
+    const total = currentN * currentN;
+    const filled = editBoard.reduce((acc, v) => acc + (v !== 0 ? 1 : 0), 0);
+    const progEl = $('board-progress-pill');
+    if (progEl) progEl.textContent = `${filled} / ${total}`;
+
+    const confPill = $('edit-conflict-pill');
+    if (confPill) {
+      if (conf.size > 0) {
+        confPill.textContent = `${conf.size} conflict${conf.size > 1 ? 's' : ''}`;
+        confPill.className = 'edit-conflict-pill err';
+      } else {
+        confPill.textContent = 'No conflicts';
+        confPill.className = 'edit-conflict-pill ok';
+      }
+    }
+    updateEditCellIndicator();
+  }
+
+  function getFocusableInModal(modalEl) {
+    if (!modalEl) return [];
+    return Array.from(modalEl.querySelectorAll(
+      'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
+    )).filter(el => el.offsetParent !== null || getComputedStyle(el).position === 'fixed');
   }
 
   document.addEventListener('keydown', e => {
-    const anyModalOpen = document.querySelector('.modal-backdrop.open');
-    if (e.key === 'Escape' && anyModalOpen) {
-      ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => closeModal(`${id}-modal`));
-      window.SudokuCompareUI?.onModalClose?.();
+    const topModalId = modalStack[modalStack.length - 1];
+    const anyModalOpen = topModalId ? $(topModalId) : document.querySelector('.modal-backdrop.open');
+
+    if (anyModalOpen && e.key === 'Tab') {
+      const focusable = getFocusableInModal(anyModalOpen);
+      if (focusable.length) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (anyModalOpen) {
+        if (topModalId) closeModal(topModalId);
+        else ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => closeModal(`${id}-modal`));
+        return;
+      }
+      if ($('size-dropdown')?.classList.contains('open') || $('puzzle-dropdown')?.classList.contains('open')) {
+        closeAllDropdowns(true);
+        return;
+      }
+    }
+
+    const openDd = document.querySelector('.dropdown-menu.open');
+    if (openDd && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      const items = Array.from(openDd.querySelectorAll('button.dropdown-item:not(:disabled)'));
+      if (items.length) {
+        e.preventDefault();
+        const curIdx = items.indexOf(document.activeElement);
+        let nextIdx = 0;
+        if (e.key === 'ArrowDown') nextIdx = curIdx < 0 ? 0 : (curIdx + 1) % items.length;
+        else if (e.key === 'ArrowUp') nextIdx = curIdx <= 0 ? items.length - 1 : curIdx - 1;
+        else if (e.key === 'End') nextIdx = items.length - 1;
+        items[nextIdx]?.focus();
+      }
       return;
     }
 
@@ -1012,12 +1268,13 @@
       else if (e.key === 'ArrowLeft') moveEdit(r, c, 0, -1);
       else if (e.key === 'ArrowDown') moveEdit(r, c, 1, 0);
       else if (e.key === 'ArrowUp') moveEdit(r, c, -1, 0);
-      else if (e.key === 'Enter' || e.key === 'Escape') toggleEditMode(false);
+      else if (e.key === 'Enter') toggleEditMode(false);
+      else if (e.key === 'Escape') toggleEditMode(false, { cancel: true });
       e.preventDefault();
       return;
     }
 
-    if (!editMode && !anyModalOpen) {
+    if (!editMode && !anyModalOpen && !openDd) {
       if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); togglePlay(); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); stopPlay(); applyStep(currentStep + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); stopPlay(); applyStep(currentStep - 1); }
@@ -1027,20 +1284,59 @@
   });
 
   /* ═══════════════════════════════════════════════════════════════════
-     NOTICES & MODALS
+     NOTICES & MODALS (Accessible Focus Trap + Nav Sync)
   ═══════════════════════════════════════════════════════════════════ */
   function showNotice(msg) {
     const bar = $('notice-bar');
+    if (!bar) return;
     bar.textContent = msg;
-    bar.style.display = 'block';
+    bar.classList.add('is-visible');
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { bar.style.display = 'none'; }, 4000);
+    noticeTimer = setTimeout(() => { bar.classList.remove('is-visible'); }, 4200);
   }
 
-  function openModal(id) { $(id)?.classList.add('open'); }
+  function syncNavModalStates() {
+    Object.entries(NAV_MODAL_MAP).forEach(([modalId, btnId]) => {
+      const isOpen = $(modalId)?.classList.contains('open');
+      $(btnId)?.classList.toggle('is-active', Boolean(isOpen));
+    });
+    document.body.classList.toggle('modal-open', modalStack.length > 0);
+  }
+
+  function openModal(id) {
+    const modal = $(id);
+    if (!modal) return;
+    closeAllDropdowns(false);
+    if (!modal.classList.contains('open')) {
+      modalOpenerMap.set(id, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      const idx = modalStack.indexOf(id);
+      if (idx !== -1) modalStack.splice(idx, 1);
+      modalStack.push(id);
+    }
+    modal.classList.add('open');
+    syncNavModalStates();
+
+    requestAnimationFrame(() => {
+      const preferred = modal.querySelector('input:not([type="hidden"]), textarea, .btn-hero-solid, .modal-close-btn');
+      const target = preferred || getFocusableInModal(modal)[0];
+      target?.focus?.();
+    });
+  }
+
   function closeModal(id) {
-    $(id)?.classList.remove('open');
+    const modal = $(id);
+    if (!modal || !modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    const idx = modalStack.indexOf(id);
+    if (idx !== -1) modalStack.splice(idx, 1);
     if (id === 'compare-modal') window.SudokuCompareUI?.onModalClose?.();
+    syncNavModalStates();
+
+    const opener = modalOpenerMap.get(id);
+    modalOpenerMap.delete(id);
+    if (opener && opener.isConnected && modalStack.length === 0) {
+      opener.focus();
+    }
   }
 
   ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => {
@@ -1140,18 +1436,20 @@
 
   $('btn-size-trigger')?.addEventListener('click', e => {
     e.stopPropagation();
-    $('puzzle-dropdown')?.classList.remove('open');
-    const dd = $('size-dropdown');
-    dd?.classList.toggle('open');
-    positionDropdown(dd);
+    const sizeDd = $('size-dropdown');
+    const puzzleDd = $('puzzle-dropdown');
+    const willOpen = !sizeDd?.classList.contains('open');
+    setDropdownOpen(puzzleDd, $('btn-load-trigger'), false);
+    setDropdownOpen(sizeDd, $('btn-size-trigger'), willOpen);
   });
 
   $('btn-load-trigger')?.addEventListener('click', e => {
     e.stopPropagation();
-    $('size-dropdown')?.classList.remove('open');
-    const dd = $('puzzle-dropdown');
-    dd?.classList.toggle('open');
-    positionDropdown(dd);
+    const sizeDd = $('size-dropdown');
+    const puzzleDd = $('puzzle-dropdown');
+    const willOpen = !puzzleDd?.classList.contains('open');
+    setDropdownOpen(sizeDd, $('btn-size-trigger'), false);
+    setDropdownOpen(puzzleDd, $('btn-load-trigger'), willOpen);
   });
 
   window.addEventListener('resize', () => {
@@ -1161,10 +1459,10 @@
 
   document.addEventListener('click', e => {
     if (!e.target.closest('#puzzle-dropdown') && !e.target.closest('#btn-load-trigger')) {
-      $('puzzle-dropdown')?.classList.remove('open');
+      setDropdownOpen($('puzzle-dropdown'), $('btn-load-trigger'), false);
     }
     if (!e.target.closest('#size-dropdown') && !e.target.closest('#btn-size-trigger')) {
-      $('size-dropdown')?.classList.remove('open');
+      setDropdownOpen($('size-dropdown'), $('btn-size-trigger'), false);
     }
   });
 
@@ -1213,6 +1511,22 @@
     applyStep(+e.target.value);
   });
 
+  $('btn-edit-done')?.addEventListener('click', () => toggleEditMode(false));
+  $('btn-edit-cancel')?.addEventListener('click', () => toggleEditMode(false, { cancel: true }));
+  $('btn-edit-clear-board')?.addEventListener('click', () => {
+    if (!editMode) return;
+    editBoard.fill(0);
+    document.querySelectorAll('.cell').forEach(cell => {
+      const r = +cell.dataset.row;
+      const c = +cell.dataset.col;
+      cell.textContent = '';
+      cell.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}: empty`);
+    });
+    validateEdit();
+  });
+
+  $('speed-slider')?.addEventListener('input', updateSpeedLabel);
+
   $('pencil-toggle')?.addEventListener('change', e => {
     showPencil = e.target.checked;
     applyStep(currentStep);
@@ -1222,6 +1536,8 @@
      INITIAL BOOTSTRAP (Default 9x9 -> Medium)
   ═══════════════════════════════════════════════════════════════════ */
   const defaultPuzzle = PUZZLES_BY_SIZE['3x3'].find(p => p.name === 'Medium') || PUZZLES_BY_SIZE['3x3'][1];
+  updateSpeedLabel();
+  setPlayButtonState(false);
   setBoardSize(3, 3, { autoLoadFirst: false });
   loadAndSolve(defaultPuzzle.str, defaultPuzzle);
   buildPuzzleDropdown();

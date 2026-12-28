@@ -394,6 +394,15 @@
     );
     if (maxLenInit === 0) return;
 
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      animRunning = false;
+      animStep = null;
+      refreshAllCardsVisuals();
+      updateRunStatusBar();
+      return;
+    }
+
     animRunning = true;
     animStep = 0;
 
@@ -489,7 +498,7 @@
 
     const syncBtn = $('compare-sync-board');
     if (syncBtn) {
-      syncBtn.style.display = isPresetPreview && meta?.str ? 'inline-flex' : 'none';
+      syncBtn.classList.toggle('is-hidden', !(isPresetPreview && meta?.str));
     }
 
     const pills = $('compare-preset-pills');
@@ -539,21 +548,21 @@
     const statusPill = $('compare-run-status');
 
     if (stopBtn) {
-      stopBtn.style.display = (evaluating || runningCount > 0) ? 'inline-flex' : 'none';
+      stopBtn.classList.toggle('is-hidden', !(evaluating || runningCount > 0));
     }
 
     if (animBtn) {
       if (evaluating) {
         animBtn.disabled = true;
-        animBtn.textContent = 'Evaluating…';
+        animBtn.innerHTML = `<svg class="line-icon cmp-spin-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/></svg><span>Evaluating…</span>`;
         animBtn.title = 'Evaluating solvers before starting path animation';
       } else if (animRunning) {
         animBtn.disabled = false;
-        animBtn.textContent = '⏹ Stop replay';
+        animBtn.innerHTML = `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/></svg><span>Stop replay</span>`;
         animBtn.title = 'Stop path animation replay';
       } else {
         animBtn.disabled = false;
-        animBtn.textContent = '▶ Animate path';
+        animBtn.innerHTML = `<svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><polygon points="5,3.2 12.8,8 5,12.8" fill="currentColor"/></svg><span>Animate path</span>`;
         animBtn.title = readyCount === 6
           ? 'Evaluate all 6 solving methods and animate their paths'
           : 'Animate available search paths across all 6 methods';
@@ -1069,7 +1078,7 @@
 
   function buildLiveDetailNote(res, ours) {
     if (!currentCompare || res.ready) {
-      return '<span class="cmp-live-pill">Ready</span><span>Click <strong>▶ Animate path</strong> above to evaluate live numbers.</span>';
+      return '<span class="cmp-live-pill">Ready</span><span>Click <strong>Animate path</strong> above to evaluate live numbers.</span>';
     }
     if (res.running) {
       return `<span class="cmp-live-pill">Running</span><span>${res.attempts.toLocaleString()} attempts · ${formatTime(res.elapsedMs)}</span>`;
@@ -1168,7 +1177,9 @@
           <div class="cmp-detail-box">
             <div class="cmp-detail-head">
               <span class="cmp-detail-title">${escHtml(info.title || res.name)}</span>
-              <button type="button" class="cmp-detail-close" aria-label="Close explanation">✕</button>
+              <button type="button" class="cmp-detail-close" aria-label="Close explanation">
+                <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              </button>
             </div>
             <div class="cmp-detail-pattern">${escHtml(info.pattern || res.orderHint)}</div>
             <div class="cmp-detail-grid">
@@ -1274,7 +1285,7 @@
         <div class="readme-callout-body">
           <div class="readme-callout-title">Ready to Compare (${escHtml(currentCtx.meta.name)} · ${n}×${n})</div>
           <div class="readme-callout-desc">
-            Choose any difficulty above and click <strong>▶ Animate path</strong> to evaluate all 6 solving methods uncapped and animate their search paths across the grid.
+            Choose any difficulty above and click <strong>Animate path</strong> to evaluate all 6 solving methods uncapped and animate their search paths across the grid.
           </div>
         </div>
       `;
