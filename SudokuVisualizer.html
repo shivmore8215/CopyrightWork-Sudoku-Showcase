@@ -58,11 +58,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="assets/css/visualizer.css?v=20261228b">
+  <link rel="stylesheet" href="assets/css/visualizer.css?v=20261230g">
   <script src="assets/js/solver.js?v=20261201i" defer></script>
   <script src="assets/js/puzzles.js?v=20261201i" defer></script>
   <script src="assets/js/baselines.js?v=20261201i" defer></script>
-  <script src="assets/js/visualizer.js?v=20261228a" defer></script>
+  <script src="assets/js/visualizer.js?v=20261230g" defer></script>
   <script src="assets/js/compare-ui.js?v=20261228a" defer></script>
 </head>
 
@@ -106,6 +106,15 @@
             <path d="M1.8 13h12.4"/>
           </svg>
           <span>Compare methods</span>
+        </button>
+        <button type="button" class="nav-center-link" id="btn-authors" aria-haspopup="dialog" aria-controls="authors-modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6.2" cy="5.2" r="2.2"/>
+            <path d="M2.2 13a4 4 0 0 1 8 0"/>
+            <circle cx="11.4" cy="6" r="1.7"/>
+            <path d="M11.6 9.7a3.2 3.2 0 0 1 2.6 3.3"/>
+          </svg>
+          <span>Authors</span>
         </button>
       </nav>
 
@@ -378,7 +387,10 @@
   <!-- ══════════════════════ FOOTER ══════════════════════ -->
   <footer>
     <div class="footer-owners">
-      Owners: 1).SHIVRAJ VIJAY MORE &nbsp; 2).DHANALAKSHMI SHRIMANT KARE &nbsp; 3).NIVEDITA SANJAY PAWAR
+      <button type="button" class="footer-owners-trigger" id="btn-footer-authors" aria-haspopup="dialog" aria-controls="authors-modal" title="View Authors &amp; Research Team">
+        <span>Owners: 1).SHIVRAJ VIJAY MORE &nbsp; 2).DHANALAKSHMI SHRIMANT KARE &nbsp; 3).NIVEDITA SANJAY PAWAR</span>
+        <svg class="footer-owners-arrow line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 10.5 11.5 4.5M7 4.5h4.5V9"/></svg>
+      </button>
     </div>
     <div class="footer-copy">
       Copyright © 2026: All Rights Reserved.
@@ -387,7 +399,7 @@
 
   <!-- ══════════════════════ MODALS ══════════════════════ -->
 
-  <!-- 1. How It Works / Authors Modal -->
+  <!-- 1. How It Works Modal -->
   <div class="modal-backdrop" id="how-modal" role="dialog" aria-modal="true" aria-labelledby="how-modal-title">
     <div class="modal-card modal-lg">
       <div class="modal-header">
@@ -400,52 +412,122 @@
         </button>
       </div>
 
-      <div class="quote-box">
-        &ldquo;A wish once imagined is now becoming a reality &mdash; Kitty🐾&rdquo;
-      </div>
+      <div class="modal-section-heading">Core Algorithmic Optimizations</div>
+      <div class="opt-flow-shell" id="opt-flow-shell">
+        <div class="opt-flow-topbar">
+          <div class="opt-flow-legend" aria-label="Execution phase color guide">
+            <span class="opt-leg-item"><span class="opt-leg-dot phase-setup" aria-hidden="true"></span>Setup</span>
+            <span class="opt-leg-item"><span class="opt-leg-dot phase-deduce" aria-hidden="true"></span>Propagate</span>
+            <span class="opt-leg-item"><span class="opt-leg-dot phase-search" aria-hidden="true"></span>Branch</span>
+            <span class="opt-leg-item"><span class="opt-leg-dot phase-undo" aria-hidden="true"></span>Fail &amp; Undo</span>
+            <span class="opt-leg-item"><span class="opt-leg-dot phase-solved" aria-hidden="true"></span>Solved</span>
+          </div>
+          <span class="opt-flow-hint">Hover or select any point or connecting edge</span>
+        </div>
 
-      <div class="authors-grid">
-        <!-- Author 1 -->
-        <div class="author-card">
-          <div class="author-initials">SM</div>
-          <div class="author-name">SHIVRAJ VIJAY MORE</div>
-          <div class="author-role">Heuristics &amp; Search Engineer</div>
-          <div class="author-bio">
-            Designed the Minimum Remaining Values (MRV) search heuristic, contradiction detection, and the live execution step recorder.
+        <div class="opt-flow-mobile-hint">Swipe diagram horizontally · Tap any point or edge to inspect</div>
+
+        <div class="opt-flow-scroll" id="opt-flow-scroll">
+          <div class="opt-flow-stage" id="opt-flow-stage">
+            <svg class="opt-flow-svg" id="opt-flow-svg" aria-label="Solver execution flow diagram">
+              <defs>
+                <marker id="opt-arr-slate" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4f635b" />
+                </marker>
+                <marker id="opt-arr-blue" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2563eb" />
+                </marker>
+                <marker id="opt-arr-green" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#15803d" />
+                </marker>
+                <marker id="opt-arr-amber" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#d97706" />
+                </marker>
+                <marker id="opt-arr-red" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#dc2626" />
+                </marker>
+                <marker id="opt-arr-purple" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7c3aed" />
+                </marker>
+                <marker id="opt-arr-emerald" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#047857" />
+                </marker>
+              </defs>
+              <g id="opt-flow-edges-layer"></g>
+            </svg>
+
+            <div class="opt-flow-grid">
+              <button type="button" class="opt-node opt-phase-setup" data-flow-node="lookup-tables" style="--nr:1;--nc:1">
+                <span class="opt-node-num" aria-hidden="true">1</span>
+                <span class="opt-node-label">Lookup Tables</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-setup" data-flow-node="unit-lookups" style="--nr:1;--nc:2">
+                <span class="opt-node-num" aria-hidden="true">2</span>
+                <span class="opt-node-label">Unit Lookups</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-setup" data-flow-node="empty-list" style="--nr:1;--nc:3">
+                <span class="opt-node-num" aria-hidden="true">3</span>
+                <span class="opt-node-label">Live Empty-Cell List</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-setup" data-flow-node="candidate-masks" style="--nr:1;--nc:4">
+                <span class="opt-node-num" aria-hidden="true">4</span>
+                <span class="opt-node-label">Candidate Masks</span>
+              </button>
+
+              <button type="button" class="opt-node opt-phase-deduce" data-flow-node="primitive-worklists" style="--nr:2;--nc:4">
+                <span class="opt-node-num" aria-hidden="true">5</span>
+                <span class="opt-node-label">Primitive Worklists</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-deduce" data-flow-node="filled-peer-skip" style="--nr:2;--nc:3">
+                <span class="opt-node-num" aria-hidden="true">6</span>
+                <span class="opt-node-label">Filled-Peer Skipping</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-deduce" data-flow-node="worklist-dedup" style="--nr:2;--nc:2">
+                <span class="opt-node-num" aria-hidden="true">7</span>
+                <span class="opt-node-label">Worklist Dedup</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-deduce opt-accent-blue" data-flow-node="worklist-prop" style="--nr:2;--nc:1">
+                <span class="opt-node-num" aria-hidden="true">8</span>
+                <span class="opt-node-label">Worklist Propagation</span>
+              </button>
+
+              <button type="button" class="opt-node opt-phase-deduce" data-flow-node="complete-unit-skip" style="--nr:3;--nc:1">
+                <span class="opt-node-num" aria-hidden="true">9</span>
+                <span class="opt-node-label">Complete-Unit Skip</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-deduce opt-accent-green" data-flow-node="hidden-singles" style="--nr:3;--nc:2">
+                <span class="opt-node-num" aria-hidden="true">10</span>
+                <span class="opt-node-label">Hidden Singles</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-search" data-flow-node="mrv-selection" style="--nr:3;--nc:3">
+                <span class="opt-node-num" aria-hidden="true">11</span>
+                <span class="opt-node-label">MRV Selection</span>
+              </button>
+              <button type="button" class="opt-node opt-phase-solved" data-flow-node="solved" style="--nr:3;--nc:4">
+                <span class="opt-node-num" aria-hidden="true">&#10003;</span>
+                <span class="opt-node-label">Solved</span>
+              </button>
+
+              <button type="button" class="opt-node opt-phase-undo opt-node-undo" data-flow-node="undo-log" style="--nr:4;--nc:2">
+                <span class="opt-node-num" aria-hidden="true">12</span>
+                <span class="opt-node-label">Undo Log</span>
+              </button>
+            </div>
+
+            <div class="opt-flow-pills" id="opt-flow-pills"></div>
           </div>
         </div>
 
-        <!-- Author 2 -->
-        <div class="author-card">
-          <div class="author-initials">DK</div>
-          <div class="author-name">DHANALAKSHMI S. KARE</div>
-          <div class="author-role">Lead Algorithm Architect</div>
-          <div class="author-bio">
-            Engineered the 64-bit candidate bitmasks, O(1) doubly linked empty-cell list, LIFO undo log, and worklist generation deduplication.
+        <div class="opt-flow-inspector" id="opt-flow-inspector" aria-live="polite">
+          <div class="opt-inspector-head">
+            <span class="opt-inspector-kind" id="opt-inspector-kind">Control Flow</span>
+            <strong class="opt-inspector-title" id="opt-inspector-title">Runtime Execution Graph</strong>
+            <span class="opt-inspector-meta" id="opt-inspector-meta">Hover or click any point or edge</span>
           </div>
+          <p class="opt-inspector-body" id="opt-inspector-body">
+            Point to any optimization node or connecting arrow above to see why that optimization runs and what triggers the decision along that execution path.
+          </p>
         </div>
-
-        <!-- Author 3 -->
-        <div class="author-card">
-          <div class="author-initials">NP</div>
-          <div class="author-name">NIVEDITA S. PAWAR</div>
-          <div class="author-role">Constraint Specialist</div>
-          <div class="author-bio">
-            Formulated seenOnce/seenTwice bitmask detection for naked &amp; hidden singles, precomputed unit tables, and filled-peer skipping.
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-section-heading">Core Algorithmic Optimizations (Any R×C Grid up to N ≤ 64)</div>
-      <div class="optimizations-grid">
-        <div><b>1. Candidate Masks:</b> 64-bit O(1) tracking up to N=64</div>
-        <div><b>2. Worklist Propagation:</b> Targeted cell re-checks</div>
-        <div><b>3. Undo Log:</b> O(1) LIFO board restoration</div>
-        <div><b>4. Hidden Singles:</b> seenOnce/seenTwice bitmasks</div>
-        <div><b>5. Live Empty List:</b> Doubly linked O(1) splicing</div>
-        <div><b>6. MRV Selection:</b> Scans only live empty cells</div>
-        <div><b>7. Unit Lookups:</b> Precomputed 3×N caches</div>
-        <div><b>8. Generic Sub-Grids:</b> Supports any R×C (4×4 to 64×64)</div>
       </div>
 
       <div class="readme-callout">
@@ -465,7 +547,90 @@
       </div>
 
       <div class="modal-actions">
+        <button type="button" class="btn-hero-outline" id="how-to-authors-btn">Meet the Authors</button>
         <button type="button" class="btn-hero-solid" id="how-modal-ok">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1b. Authors & Research Team Modal -->
+  <div class="modal-backdrop" id="authors-modal" role="dialog" aria-modal="true" aria-labelledby="authors-modal-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="authors-modal-title">Authors &amp; Research Team</h2>
+          <p class="modal-sub">Repository Owners &amp; Contributors · Generic Sudoku Solver Using Constraint Propagation</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="authors-modal-close" aria-label="Close Authors and Research Team modal">
+          <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+
+      <div class="quote-box">
+        &ldquo;A wish once imagined is now becoming a reality &mdash; Kitty🐾&rdquo;
+      </div>
+
+      <div class="authors-stage">
+        <div class="authors-grid">
+          <!-- Author 1: Left -->
+          <article class="author-card">
+            <div class="author-avatar-ring">
+              <img src="assets/images/team/shivraj.png" alt="Shivraj Vijay More" class="author-avatar">
+            </div>
+            <div class="author-card-body">
+              <div class="author-name">Shivraj Vijay More</div>
+              <div class="author-role-pill">
+                <svg class="author-role-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.2" r="2.6"/><path d="M3.2 13.4a4.8 4.8 0 0 1 9.6 0"/></svg>
+                <span>Heuristics &amp; Search Engineer</span>
+              </div>
+              <div class="author-divider" aria-hidden="true"></div>
+              <div class="author-bio">
+                Designed the Minimum Remaining Values (MRV) search heuristic, contradiction detection, and the live execution step recorder.
+              </div>
+            </div>
+          </article>
+
+          <!-- Author 2: Center -->
+          <article class="author-card">
+            <div class="author-avatar-ring">
+              <img src="assets/images/team/dhanalakshmi.png" alt="Dhanalakshmi Shrimant Kare" class="author-avatar">
+            </div>
+            <div class="author-card-body">
+              <div class="author-name">Dhanalakshmi Shrimant Kare</div>
+              <div class="author-role-pill">
+                <svg class="author-role-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 2 5.4l6 3.2 6-3.2-6-3.2Z"/><path d="m2 8.2 6 3.2 6-3.2"/><path d="m2 11 6 3.2 6-3.2"/></svg>
+                <span>Lead Algorithm Architect</span>
+              </div>
+              <div class="author-divider" aria-hidden="true"></div>
+              <div class="author-bio">
+                Engineered the 64-bit candidate bitmasks, O(1) doubly linked empty-cell list, LIFO undo log, and worklist generation deduplication.
+              </div>
+            </div>
+          </article>
+
+          <!-- Author 3: Right -->
+          <article class="author-card">
+            <div class="author-avatar-ring">
+              <img src="assets/images/team/nivedita.png" alt="Nivedita Sanjay Pawar" class="author-avatar">
+            </div>
+            <div class="author-card-body">
+              <div class="author-name">Nivedita Sanjay Pawar</div>
+              <div class="author-role-pill">
+                <svg class="author-role-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h11"/><circle cx="5.5" cy="4.2" r="1.3" fill="currentColor"/><circle cx="10.8" cy="8" r="1.3" fill="currentColor"/><circle cx="6.8" cy="11.8" r="1.3" fill="currentColor"/></svg>
+                <span>Constraint Specialist</span>
+              </div>
+              <div class="author-divider" aria-hidden="true"></div>
+              <div class="author-bio">
+                Formulated <code>seenOnce</code> / <code>seenTwice</code> bitmask detection for naked &amp; hidden singles, precomputed unit tables, and filled-peer skipping.
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-hero-outline" id="authors-to-how-btn">How It Works &amp; Flow</button>
+        <button type="button" class="btn-hero-solid" id="authors-modal-ok">Got it</button>
       </div>
     </div>
   </div>
@@ -606,88 +771,104 @@
 
   <!-- 6. How Human Brain Approaches Modal -->
   <div class="modal-backdrop" id="human-brain-modal" role="dialog" aria-modal="true" aria-labelledby="human-brain-title">
-    <div class="modal-card modal-lg">
-      <div class="modal-header">
+    <div class="modal-card modal-lg brain-modal-card">
+      <div class="modal-header brain-modal-header">
         <div>
           <h2 class="modal-title" id="human-brain-title">How the Human Brain Approaches Sudoku</h2>
-          <p class="modal-sub">How human intuition maps directly to this solver's logic across any board size</p>
+          <p class="modal-sub">Walk through how eyes, pencil marks, and intuition solve a puzzle — and feel each step yourself</p>
         </div>
         <button type="button" class="modal-close-btn" id="human-brain-close" aria-label="Close How the Human Brain Approaches modal">
           <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
 
-      <div class="quote-box">
-        People rarely guess blindly cell by cell — we scan for forced numbers, keep tiny pencil marks in tight squares, and only test a hypothesis when pure deduction pauses.
+      <div class="brain-stepper" id="brain-tabs" role="tablist" aria-label="Five human Sudoku habits">
+        <button type="button" class="brain-tab is-active" role="tab" aria-selected="true" data-brain-step="0" id="brain-tab-0" aria-controls="brain-studio-panel">
+          <span class="brain-tab-num">1</span>
+          <span class="brain-tab-label">Scan &amp; Cross Out</span>
+        </button>
+        <button type="button" class="brain-tab" role="tab" aria-selected="false" data-brain-step="1" id="brain-tab-1" aria-controls="brain-studio-panel">
+          <span class="brain-tab-num">2</span>
+          <span class="brain-tab-label">Lone Survivor</span>
+        </button>
+        <button type="button" class="brain-tab" role="tab" aria-selected="false" data-brain-step="2" id="brain-tab-2" aria-controls="brain-studio-panel">
+          <span class="brain-tab-num">3</span>
+          <span class="brain-tab-label">Hunt One Digit</span>
+        </button>
+        <button type="button" class="brain-tab" role="tab" aria-selected="false" data-brain-step="3" id="brain-tab-3" aria-controls="brain-studio-panel">
+          <span class="brain-tab-num">4</span>
+          <span class="brain-tab-label">50/50 Choice</span>
+        </button>
+        <button type="button" class="brain-tab" role="tab" aria-selected="false" data-brain-step="4" id="brain-tab-4" aria-controls="brain-studio-panel">
+          <span class="brain-tab-num">5</span>
+          <span class="brain-tab-label">Clash &amp; Rewind</span>
+        </button>
       </div>
 
-      <div class="brain-steps-list">
-        <div class="brain-step-card">
-          <div class="brain-step-num" aria-hidden="true">1</div>
-          <div>
-            <div class="brain-step-title">Cross-Out Elimination (Candidate Bitmasks)</div>
-            <div class="brain-step-meta">
-              <div><span class="brain-tag">Human mind:</span> Look along a cell's row, column, and box to cross out digits that are already used.</div>
-              <div><span class="brain-tag-code">Solver mirror:</span> <code>candidateMask()</code> merges row, column, and box masks in one bitwise check for any N×N grid.</div>
-            </div>
+      <div class="brain-studio" id="brain-studio-panel" role="tabpanel" aria-labelledby="brain-tab-0">
+        <!-- Left: Tactile Paper & Pencil Mini Sudoku Lens -->
+        <div class="brain-workbench">
+          <div class="brain-board-frame" id="brain-board-frame">
+            <div class="brain-corner-tag" aria-hidden="true">Box Lens</div>
+            <div class="brain-col-sightlines" id="brain-col-sightlines" aria-hidden="true"></div>
+            <div class="brain-row-sightlines" id="brain-row-sightlines" aria-hidden="true"></div>
+            <div class="brain-mini-grid" id="brain-mini-grid" role="group" aria-label="Interactive 3 by 3 Sudoku subgrid example"></div>
+          </div>
+
+          <div class="brain-bookmark-bar" id="brain-bookmark-bar" aria-live="polite"></div>
+
+          <div class="brain-action-bar" id="brain-action-bar">
+            <!-- Populated dynamically per habit -->
           </div>
         </div>
 
-        <div class="brain-step-card">
-          <div class="brain-step-num" aria-hidden="true">2</div>
-          <div>
-            <div class="brain-step-title">Spot the Lone Survivor (Naked Single)</div>
-            <div class="brain-step-meta">
-              <div><span class="brain-tag">Human mind:</span> "Every other number is blocked here, so this empty square has only one legal digit left."</div>
-              <div><span class="brain-tag-code">Solver mirror:</span> Immediately fills any cell with 1 candidate bit, then ripples updates only to affected peers.</div>
+        <!-- Right: Cognitive Thought & Solver Mirror Panel -->
+        <div class="brain-narrative">
+          <div class="brain-narr-top">
+            <span class="brain-habit-badge" id="brain-habit-badge">Habit 01 of 05 · Elimination</span>
+            <div class="brain-progress-dots" id="brain-progress-dots" aria-hidden="true"></div>
+          </div>
+
+          <h3 class="brain-narr-title" id="brain-narr-title">Cross Out What's Already Taken</h3>
+
+          <blockquote class="brain-thought-bubble" id="brain-thought-bubble">
+            &ldquo;Before I guess anything, my eyes sweep row, column, and box to cross off numbers already sitting on the board.&rdquo;
+          </blockquote>
+
+          <div class="brain-pair-cards">
+            <div class="brain-pair-box brain-pair-human">
+              <div class="brain-pair-head">
+                <svg class="brain-pair-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8s2.3-4.2 6.2-4.2S14.2 8 14.2 8s-2.3 4.2-6.2 4.2S1.8 8 1.8 8Z"/><circle cx="8" cy="8" r="1.8"/></svg>
+                <span>What Your Brain Does</span>
+              </div>
+              <p class="brain-pair-text" id="brain-human-text"></p>
+            </div>
+
+            <div class="brain-pair-box brain-pair-solver">
+              <div class="brain-pair-head">
+                <svg class="brain-pair-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 8h4M8 6v4"/></svg>
+                <span>How Our Solver Mirrors It</span>
+              </div>
+              <p class="brain-pair-text" id="brain-solver-text"></p>
             </div>
           </div>
-        </div>
 
-        <div class="brain-step-card">
-          <div class="brain-step-num" aria-hidden="true">3</div>
-          <div>
-            <div class="brain-step-title">Hunt for a Digit's Only Home (Hidden Single)</div>
-            <div class="brain-step-meta">
-              <div><span class="brain-tag">Human mind:</span> Scan an entire row, column, or box and ask: "Where can a missing digit like 7 still fit?"</div>
-              <div><span class="brain-tag-code">Solver mirror:</span> <code>checkHiddenSingles()</code> finds digits that appear as a candidate in just one cell of a unit.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="brain-step-card">
-          <div class="brain-step-num" aria-hidden="true">4</div>
-          <div>
-            <div class="brain-step-title">Pencil Marks &amp; Best-Odds Guessing (MRV)</div>
-            <div class="brain-step-meta">
-              <div><span class="brain-tag">Human mind:</span> When logic stalls, jot pencil marks and pick a 50/50 square with just 2 options instead of 7.</div>
-              <div><span class="brain-tag-code">Solver mirror:</span> The Minimum Remaining Values (MRV) heuristic always branches on the tightest empty cell first.</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="brain-step-card">
-          <div class="brain-step-num" aria-hidden="true">5</div>
-          <div>
-            <div class="brain-step-title">Spot Dead Ends &amp; Rewind (Contradiction &amp; Backtrack)</div>
-            <div class="brain-step-meta">
-              <div><span class="brain-tag">Human mind:</span> Notice a clash ("two 5s forced in one box!") and erase steps back to your last assumption.</div>
-              <div><span class="brain-tag-code">Solver mirror:</span> Dual contradiction detection halts immediately and the LIFO undo log restores the board cleanly.</div>
-            </div>
+          <div class="brain-step-nav">
+            <button type="button" class="btn-brain-nav" id="brain-prev-btn">
+              <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+              <span>Previous</span>
+            </button>
+            <span class="brain-step-counter" id="brain-step-counter">1 / 5</span>
+            <button type="button" class="btn-brain-nav btn-brain-nav-next" id="brain-next-btn">
+              <span>Next habit</span>
+              <svg class="line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </button>
           </div>
         </div>
       </div>
 
-      <div class="readme-callout">
-        <div class="readme-callout-body">
-          <div class="readme-callout-title">Watch Human Logic Step-by-Step</div>
-          <div class="readme-callout-desc">
-            Enable <strong>Pencil marks</strong> and try a <strong>Medium (Hidden Singles)</strong> or <strong>Hard</strong> puzzle across 4×4, 6×6, 9×9, or 16×16 to see each mental step highlighted live.
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-actions">
+      <div class="modal-actions brain-modal-actions">
+        <button type="button" class="btn-hero-outline" id="brain-practice-live">Try Medium Live with Pencil Marks</button>
         <button type="button" class="btn-hero-solid" id="human-brain-ok">Got it</button>
       </div>
     </div>

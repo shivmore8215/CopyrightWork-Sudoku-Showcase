@@ -41,6 +41,7 @@
 
   const NAV_MODAL_MAP = {
     'how-modal': 'btn-how-it-works',
+    'authors-modal': 'btn-authors',
     'human-brain-modal': 'btn-human-brain',
     'compare-modal': 'btn-compare-methods'
   };
@@ -1189,7 +1190,7 @@
     if (e.key === 'Escape') {
       if (anyModalOpen) {
         if (topModalId) closeModal(topModalId);
-        else ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => closeModal(`${id}-modal`));
+        else ['how', 'authors', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => closeModal(`${id}-modal`));
         return;
       }
       if ($('size-dropdown')?.classList.contains('open') || $('puzzle-dropdown')?.classList.contains('open')) {
@@ -1315,8 +1316,10 @@
     }
     modal.classList.add('open');
     syncNavModalStates();
+    if (id === 'how-modal') scheduleOptFlowRender();
 
     requestAnimationFrame(() => {
+      if (id === 'how-modal') renderOptFlowGraph();
       const preferred = modal.querySelector('input:not([type="hidden"]), textarea, .btn-hero-solid, .modal-close-btn');
       const target = preferred || getFocusableInModal(modal)[0];
       target?.focus?.();
@@ -1339,19 +1342,47 @@
     }
   }
 
-  ['how', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => {
+  ['how', 'authors', 'human-brain', 'compare', 'manage', 'paste', 'save', 'size'].forEach(id => {
     $(`${id}-modal`)?.addEventListener('click', e => {
       if (e.target === $(`${id}-modal`)) closeModal(`${id}-modal`);
     });
   });
 
+  function switchModal(fromId, toId) {
+    const opener = modalOpenerMap.get(fromId);
+    closeModal(fromId);
+    openModal(toId);
+    if (opener) modalOpenerMap.set(toId, opener);
+  }
+
   $('btn-how-it-works')?.addEventListener('click', () => openModal('how-modal'));
   $('how-modal-close')?.addEventListener('click', () => closeModal('how-modal'));
   $('how-modal-ok')?.addEventListener('click', () => closeModal('how-modal'));
+  $('how-to-authors-btn')?.addEventListener('click', () => switchModal('how-modal', 'authors-modal'));
 
-  $('btn-human-brain')?.addEventListener('click', () => openModal('human-brain-modal'));
+  $('btn-authors')?.addEventListener('click', () => openModal('authors-modal'));
+  $('btn-footer-authors')?.addEventListener('click', () => openModal('authors-modal'));
+  $('authors-modal-close')?.addEventListener('click', () => closeModal('authors-modal'));
+  $('authors-modal-ok')?.addEventListener('click', () => closeModal('authors-modal'));
+  $('authors-to-how-btn')?.addEventListener('click', () => switchModal('authors-modal', 'how-modal'));
+
+  $('btn-human-brain')?.addEventListener('click', () => {
+    renderBrainWorkbench();
+    openModal('human-brain-modal');
+  });
   $('human-brain-close')?.addEventListener('click', () => closeModal('human-brain-modal'));
   $('human-brain-ok')?.addEventListener('click', () => closeModal('human-brain-modal'));
+  $('brain-practice-live')?.addEventListener('click', () => {
+    closeModal('human-brain-modal');
+    stopPlay();
+    setBoardSize(3, 3, { autoLoadFirst: false });
+    const med = PUZZLES_BY_SIZE['3x3'].find(p => p.name === 'Medium') || PUZZLES_BY_SIZE['3x3'][1];
+    showPencil = true;
+    if ($('pencil-toggle')) $('pencil-toggle').checked = true;
+    loadAndSolve(med.str, med);
+    buildPuzzleDropdown();
+    showNotice('Loaded 9×9 Medium with Pencil Marks enabled — step through to watch human logic live.');
+  });
 
   $('btn-compare-methods')?.addEventListener('click', () => {
     stopPlay();
@@ -1533,9 +1564,1188 @@
   });
 
   /* ═══════════════════════════════════════════════════════════════════
+     HOW IT WORKS: INTERACTIVE EXECUTION FLOW GRAPH
+  ═══════════════════════════════════════════════════════════════════ */
+  const OPT_FLOW_NODES = {
+    'lookup-tables': {
+      kind: 'Point · Step 1',
+      title: 'Lookup Tables',
+      meta: 'Constructor · O(1) Geometry',
+      tone: 'slate',
+      reason: 'Dividing by boxRows and boxCols inside propagation loops adds costly integer division across N^2 cells. Precomputing rowBoxBand, colBoxBand, and unit index lookup arrays reduces coordinate mapping to a single O(1) read for any R×C grid.'
+    },
+    'unit-lookups': {
+      kind: 'Point · Step 2',
+      title: 'Unit Lookups',
+      meta: 'Constructor · 3N Peer Cache',
+      tone: 'slate',
+      reason: 'Recomputing row, column, and R×C box coordinates during recursive search causes heap churn. Prebuilding unitCellsCache once in the constructor lets every deduction wave iterate pre-indexed peers with zero object allocation.'
+    },
+    'empty-list': {
+      kind: 'Point · Step 3',
+      title: 'Live Empty-Cell List',
+      meta: 'Setup · Doubly Linked Arrays',
+      tone: 'slate',
+      reason: 'Scanning already-filled positions slows down large 16×16 or 25×25 grids. Primitive emptyPrev[] and emptyNext[] arrays linked from emptyHead skip solved clues completely and splice/restore cells in strict O(1) time.'
+    },
+    'candidate-masks': {
+      kind: 'Point · Step 4',
+      title: 'Candidate Masks',
+      meta: 'Setup · 64-Bit Bitmasks',
+      tone: 'slate',
+      reason: 'Maintains candidate availability in three compact long[] bitmask tables (rowUsed, colUsed, boxUsed). Every cell up to N ≤ 64 resolves its legal digits via one bitwise OR and complement against fullMask.'
+    },
+    'primitive-worklists': {
+      kind: 'Point · Step 5',
+      title: 'Primitive Worklists',
+      meta: 'propagate() · IntDeque Rings',
+      tone: 'blue',
+      reason: 'Allocates frame-local primitive IntDeque rings (cellQueue and unitQueue) instead of boxed Integer queues or full-board rescans, eliminating garbage-collection pauses while propagation cascades.'
+    },
+    'filled-peer-skip': {
+      kind: 'Point · Step 6',
+      title: 'Filled-Peer Skipping',
+      meta: 'Propagate · Dirty Filter',
+      tone: 'blue',
+      reason: 'When a cell is solved or guessed, only its row, column, and box neighbors lose candidates. Enqueueing immediately ignores any peer with board[idx] != 0 so already-known cells never enter cellQueue.'
+    },
+    'worklist-dedup': {
+      kind: 'Point · Step 7',
+      title: 'Worklist Dedup',
+      meta: 'Propagate · Generation Stamp',
+      tone: 'blue',
+      reason: 'Overlapping units often notify the same neighbor cell twice in one deduction wave. Stamping cellQueuedGen[] and unitQueuedGen[] against currentGeneration prevents duplicate queueing in O(1) without clearing arrays.'
+    },
+    'worklist-prop': {
+      kind: 'Point · Step 8',
+      title: 'Worklist Propagation',
+      meta: 'cellQueue · Naked Singles',
+      tone: 'blue',
+      reason: 'Drains cellQueue first because checking if candidateMask has 1 bit (isSingleBit) is O(1) per cell. Every Naked Single is recorded into the undo log and cascades outward before expensive unit scans execute.'
+    },
+    'complete-unit-skip': {
+      kind: 'Point · Step 9',
+      title: 'Complete-Unit Skip',
+      meta: 'unitQueue · Early Guard',
+      tone: 'green',
+      reason: 'Once every digit 1..N is used inside a row, column, or box (unitUsed == fullMask), hidden-single scanning cannot uncover new moves. One integer equality check bypasses solved units immediately.'
+    },
+    'hidden-singles': {
+      kind: 'Point · Step 10',
+      title: 'Hidden Singles',
+      meta: 'unitQueue · seenOnce / seenTwice',
+      tone: 'green',
+      reason: 'When a cell has multiple local candidates, one of those digits may still appear in only one remaining cell of its unit. Accumulating seenOnce and seenTwice bitmasks isolates forced placements and detects missing-digit failures.'
+    },
+    'mrv-selection': {
+      kind: 'Point · Step 11',
+      title: 'MRV Selection',
+      meta: 'solveBoard() · Tightest Branch',
+      tone: 'amber',
+      reason: 'Once deduction hits a fixed point, picking an arbitrary empty cell multiplies branching factor. Walking emptyHead picks the cell with fewest legal digits (fail-first) and exits immediately on 2 candidates.'
+    },
+    'undo-log': {
+      kind: 'Point · Step 12',
+      title: 'Undo Log',
+      meta: 'undo() · LIFO In-Place Unwind',
+      tone: 'red',
+      reason: 'Copying N×N arrays at every search node wastes memory. Recording each propagated cell into a per-frame IntArrayList lets failed branches pop forced moves in reverse LIFO order and restore bitmasks and emptyHead links in-place.'
+    },
+    'solved': {
+      kind: 'Terminal · Fixed Point',
+      title: 'Solved',
+      meta: 'bestCell == NONE · Verified',
+      tone: 'emerald',
+      reason: 'MRV traversal reaches emptyHead == NONE with zero bitmask conflicts across all rows, columns, and boxes, unwinding straight back out as true with no rollback needed.'
+    }
+  };
+
+  const OPT_FLOW_EDGES = [
+    {
+      id: 'e-lookup-units',
+      from: 'lookup-tables',
+      to: 'unit-lookups',
+      type: 'h',
+      tone: 'slate',
+      title: 'Lookup Tables -> Unit Lookups',
+      meta: 'Constructor · Coordinate Map',
+      reason: 'Uses precomputed rowBoxBand and colBoxBand indices to map every board cell into its exact 3N row, column, and rectangular R×C box arrays without division.'
+    },
+    {
+      id: 'e-units-empty',
+      from: 'unit-lookups',
+      to: 'empty-list',
+      type: 'h',
+      tone: 'slate',
+      title: 'Unit Lookups -> Live Empty-Cell List',
+      meta: 'solve() · Init Frontier',
+      reason: 'After validating given clues for duplicates (isValidBoard), solve() threads only blank positions into emptyPrev[] / emptyNext[] so given clues are never scanned again.'
+    },
+    {
+      id: 'e-empty-masks',
+      from: 'empty-list',
+      to: 'candidate-masks',
+      type: 'h',
+      tone: 'slate',
+      title: 'Live Empty-Cell List -> Candidate Masks',
+      meta: 'solve() · markUsed()',
+      reason: 'Registers all initial given clues into rowUsed, colUsed, and boxUsed 64-bit masks so every node in the live empty list can query remaining candidates in one bitwise operation.'
+    },
+    {
+      id: 'e-masks-worklists',
+      from: 'candidate-masks',
+      to: 'primitive-worklists',
+      type: 'v',
+      tone: 'blue',
+      title: 'Candidate Masks -> Primitive Worklists',
+      meta: 'solveBoard(NONE) -> propagate()',
+      reason: 'Before making any guess, solveBoard enters propagate() and allocates frame-local cellQueue and unitQueue IntDeques to harvest all clue-forced deductions first.'
+    },
+    {
+      id: 'e-worklists-peers',
+      from: 'primitive-worklists',
+      to: 'filled-peer-skip',
+      type: 'h',
+      tone: 'blue',
+      title: 'Primitive Worklists -> Filled-Peer Skipping',
+      meta: 'Queue Seeding · Dirty Scope',
+      reason: 'Rather than sweeping the whole board after every move, enqueueing examines only the changed cell’s unit peers and immediately discards already-filled cells.'
+    },
+    {
+      id: 'e-peers-dedup',
+      from: 'filled-peer-skip',
+      to: 'worklist-dedup',
+      type: 'h',
+      tone: 'blue',
+      title: 'Filled-Peer Skipping -> Worklist Dedup',
+      meta: 'Generation Check · No Duplicates',
+      reason: 'A peer sharing both a row and a box with newly placed cells would otherwise be pushed twice; comparing queuedGen != currentGeneration guarantees O(1) uniqueness.'
+    },
+    {
+      id: 'e-dedup-prop',
+      from: 'worklist-dedup',
+      to: 'worklist-prop',
+      type: 'h',
+      tone: 'blue',
+      title: 'Worklist Dedup -> Worklist Propagation',
+      meta: 'cellQueue ≠ ∅',
+      reason: 'Feeds unique empty peers into cellQueue so cheap single-cell naked-single bitmask checks execute immediately ahead of full-unit scans.'
+    },
+    {
+      id: 'e-prop-ripple',
+      from: 'worklist-prop',
+      to: 'filled-peer-skip',
+      type: 'top-arch',
+      tone: 'blue',
+      pill: 'Naked Single',
+      dashed: true,
+      title: 'Worklist Propagation -> Filled-Peer Skipping',
+      meta: 'isSingleBit(mask) == true',
+      reason: 'Why loop back? Placing a forced Naked Single eliminates that candidate from neighbors and units, creating brand-new Naked Singles that must resolve before unit scans or branching.'
+    },
+    {
+      id: 'e-prop-skip',
+      from: 'worklist-prop',
+      to: 'complete-unit-skip',
+      type: 'v',
+      tone: 'green',
+      pill: 'cellQueue = ∅',
+      title: 'Worklist Propagation -> Complete-Unit Skip',
+      meta: 'Queues · Unit Fallback',
+      reason: 'Only when cellQueue drains completely with no more local Naked Singles does propagate() step into unitQueue to look for unit-wide hidden singles.'
+    },
+    {
+      id: 'e-skip-hidden',
+      from: 'complete-unit-skip',
+      to: 'hidden-singles',
+      type: 'h',
+      tone: 'green',
+      title: 'Complete-Unit Skip -> Hidden Singles',
+      meta: 'unitUsed ≠ fullMask',
+      reason: 'Only units that still have unplaced digits pass this guard; already-complete rows, columns, and boxes are skipped in a single mask comparison.'
+    },
+    {
+      id: 'e-hidden-ripple',
+      from: 'hidden-singles',
+      to: 'filled-peer-skip',
+      type: 'diag-up',
+      tone: 'green',
+      pill: 'Hidden Single',
+      dashed: true,
+      title: 'Hidden Singles -> Filled-Peer Skipping',
+      meta: 'Placed · Re-seed Ripple',
+      reason: 'Why loop back? Locking a hidden single into a cell immediately tightens its perpendicular row/col/box peers, pushing those empty neighbors straight back into cellQueue.'
+    },
+    {
+      id: 'e-hidden-mrv',
+      from: 'hidden-singles',
+      to: 'mrv-selection',
+      type: 'h',
+      tone: 'amber',
+      title: 'Hidden Singles -> MRV Selection',
+      meta: 'Fixed Point · Both Queues Empty',
+      reason: 'Both cellQueue and unitQueue drained without contradiction. Every pure logical deduction is exhausted, so control transitions from propagate() back to findBestCell().'
+    },
+    {
+      id: 'e-mrv-branch',
+      from: 'mrv-selection',
+      to: 'filled-peer-skip',
+      type: 'v-up',
+      tone: 'amber',
+      pill: 'Guess bit',
+      title: 'MRV Selection -> Filled-Peer Skipping',
+      meta: 'minCount >= 2 · Recurse',
+      reason: 'Picks the most constrained remaining cell (minimum legal candidates), places one candidate bit, and recurses into solveBoard(placedCode) so incremental ripple resolves its consequences.'
+    },
+    {
+      id: 'e-mrv-solved',
+      from: 'mrv-selection',
+      to: 'solved',
+      type: 'h',
+      tone: 'emerald',
+      title: 'MRV Selection -> Solved',
+      meta: 'bestCell == NONE',
+      reason: 'Finding no remaining empty cell inside the live empty list proves every unit constraint holds simultaneously, terminating search immediately.'
+    },
+    {
+      id: 'e-prop-undo',
+      from: 'worklist-prop',
+      to: 'undo-log',
+      type: 'left-rail',
+      tone: 'red',
+      pill: 'mask = 0',
+      title: 'Worklist Propagation -> Undo Log',
+      meta: 'Fail-Fast Cell Contradiction',
+      reason: 'An empty cell dropped to zero legal digits (mask == 0). Branching deeper is provably impossible, so propagation aborts at once to unwind all moves forced in this frame.'
+    },
+    {
+      id: 'e-hidden-undo',
+      from: 'hidden-singles',
+      to: 'undo-log',
+      type: 'v-down-right',
+      tone: 'red',
+      pill: 'Unit fail',
+      title: 'Hidden Singles -> Undo Log',
+      meta: 'Missing Digit Contradiction',
+      reason: 'An unplaced digit disappeared from every cell in this row/col/box ((fullMask & ~seenOnce & ~unitUsed) != 0). Propagation stops immediately and rolls back via Undo Log.'
+    },
+    {
+      id: 'e-undo-mrv',
+      from: 'undo-log',
+      to: 'mrv-selection',
+      type: 'right-rail',
+      tone: 'purple',
+      pill: 'LIFO Unwind',
+      dashed: true,
+      title: 'Undo Log -> MRV Selection',
+      meta: 'Return false · Retry Next Bit',
+      reason: 'Reverts propagated placements in reverse LIFO order and restores emptyHead links cleanly in-place, returning false so caller MRV unplaces its failed guess and tests the next candidate bit.'
+    }
+  ];
+
+  const OPT_FLOW_DEFAULT = {
+    kind: 'Control Flow',
+    title: 'Runtime Execution Graph',
+    meta: 'Hover or click any point or edge',
+    tone: 'slate',
+    body: 'Point to any optimization node or connecting arrow above to see why that optimization runs and what triggers the decision along that execution path.'
+  };
+
+  let optFlowPinned = null;
+  let optFlowActive = null;
+  let optFlowWired = false;
+  let optFlowRaf = 0;
+
+  function setInspectorState(info, isActive) {
+    const box = $('opt-flow-inspector');
+    const kindEl = $('opt-inspector-kind');
+    const titleEl = $('opt-inspector-title');
+    const metaEl = $('opt-inspector-meta');
+    const bodyEl = $('opt-inspector-body');
+    if (!box || !kindEl || !titleEl || !metaEl || !bodyEl) return;
+
+    box.className = `opt-flow-inspector tone-${info.tone || 'slate'}${isActive ? ' is-active' : ''}`;
+    kindEl.textContent = info.kind;
+    titleEl.textContent = info.title;
+    metaEl.textContent = info.meta;
+    bodyEl.textContent = info.body || info.reason;
+  }
+
+  function applyOptFlowSelection(sel) {
+    optFlowActive = sel || optFlowPinned || null;
+    const stage = $('opt-flow-stage');
+    if (!stage) return;
+
+    const nodes = stage.querySelectorAll('[data-flow-node]');
+    const edgeGroups = stage.querySelectorAll('.opt-edge-group');
+    const edgePills = stage.querySelectorAll('.opt-edge-pill');
+
+    nodes.forEach(n => n.classList.remove('is-active', 'is-endpoint'));
+    edgeGroups.forEach(g => g.classList.remove('is-active', 'is-related'));
+    edgePills.forEach(p => p.classList.remove('is-active', 'is-related'));
+
+    if (!optFlowActive) {
+      stage.classList.remove('is-exploring');
+      setInspectorState(OPT_FLOW_DEFAULT, false);
+      return;
+    }
+
+    stage.classList.add('is-exploring');
+
+    if (optFlowActive.type === 'node') {
+      const nodeId = optFlowActive.id;
+      const data = OPT_FLOW_NODES[nodeId];
+      stage.querySelector(`[data-flow-node="${nodeId}"]`)?.classList.add('is-active');
+      OPT_FLOW_EDGES.forEach(edge => {
+        if (edge.from === nodeId || edge.to === nodeId) {
+          stage.querySelector(`.opt-edge-group[data-flow-edge="${edge.id}"]`)?.classList.add('is-related');
+          stage.querySelector(`.opt-edge-pill[data-flow-edge="${edge.id}"]`)?.classList.add('is-related');
+          const otherId = edge.from === nodeId ? edge.to : edge.from;
+          stage.querySelector(`[data-flow-node="${otherId}"]`)?.classList.add('is-endpoint');
+        }
+      });
+      if (data) setInspectorState(data, true);
+    } else if (optFlowActive.type === 'edge') {
+      const edge = OPT_FLOW_EDGES.find(e => e.id === optFlowActive.id);
+      if (!edge) return;
+      stage.querySelector(`.opt-edge-group[data-flow-edge="${edge.id}"]`)?.classList.add('is-active');
+      stage.querySelector(`.opt-edge-pill[data-flow-edge="${edge.id}"]`)?.classList.add('is-active');
+      stage.querySelector(`[data-flow-node="${edge.from}"]`)?.classList.add('is-endpoint');
+      stage.querySelector(`[data-flow-node="${edge.to}"]`)?.classList.add('is-endpoint');
+      setInspectorState({
+        kind: 'Edge · Decision',
+        title: edge.title,
+        meta: edge.meta,
+        tone: edge.tone,
+        body: edge.reason
+      }, true);
+    }
+  }
+
+  function buildOptEdgeGeometry(edge, boxes) {
+    const a = boxes[edge.from];
+    const b = boxes[edge.to];
+    if (!a || !b) return null;
+
+    let d = '';
+    let pillX = 0;
+    let pillY = 0;
+    let dotX = null;
+    let dotY = null;
+
+    if (edge.type === 'h') {
+      const ltr = b.cx > a.cx;
+      const sx = ltr ? a.right + 2 : a.left - 2;
+      const ex = ltr ? b.left - 4 : b.right + 4;
+      const sy = a.cy;
+      d = `M ${sx} ${sy} L ${ex} ${sy}`;
+      dotX = (sx + ex) * 0.5;
+      dotY = sy;
+    } else if (edge.type === 'v') {
+      const sx = a.cx;
+      const sy = a.bottom + 2;
+      const ex = b.cx;
+      const ey = b.top - 4;
+      d = `M ${sx} ${sy} L ${ex} ${ey}`;
+      pillX = (sx + ex) * 0.5;
+      pillY = (sy + ey) * 0.5;
+      if (!edge.pill) { dotX = pillX; dotY = pillY; }
+    } else if (edge.type === 'v-up') {
+      const sx = a.left + a.w * 0.64;
+      const sy = a.top - 2;
+      const ex = b.left + b.w * 0.68;
+      const ey = b.bottom + 4;
+      const midY = (sy + ey) * 0.5;
+      d = `M ${sx} ${sy} C ${sx} ${midY + 6}, ${ex} ${midY - 6}, ${ex} ${ey}`;
+      pillX = (sx + ex) * 0.5;
+      pillY = midY;
+    } else if (edge.type === 'top-arch') {
+      const sx = a.left + a.w * 0.55;
+      const sy = a.top - 2;
+      const ex = b.left + b.w * 0.42;
+      const ey = b.top - 4;
+      const archY = Math.min(sy, ey) - 34;
+      d = `M ${sx} ${sy} C ${sx} ${archY}, ${ex} ${archY}, ${ex} ${ey}`;
+      pillX = (sx + ex) * 0.5;
+      pillY = Math.min(sy, ey) - 25.5;
+    } else if (edge.type === 'diag-up') {
+      const sx = a.left + a.w * 0.74;
+      const sy = a.top - 2;
+      const ex = b.left + b.w * 0.24;
+      const ey = b.bottom + 4;
+      const midY = (sy + ey) * 0.5;
+      d = `M ${sx} ${sy} C ${sx} ${midY - 2}, ${ex} ${midY + 2}, ${ex} ${ey}`;
+      pillX = (sx + ex) * 0.5;
+      pillY = midY;
+    } else if (edge.type === 'left-rail') {
+      const sx = a.left - 2;
+      const sy = a.cy;
+      const rx = Math.max(10, a.left - 18);
+      const ex = b.left - 4;
+      const ey = b.cy;
+      const r = 10;
+      d = `M ${sx} ${sy} L ${rx + r} ${sy} Q ${rx} ${sy}, ${rx} ${sy + r} L ${rx} ${ey - r} Q ${rx} ${ey}, ${rx + r} ${ey} L ${ex} ${ey}`;
+      pillX = a.cx;
+      pillY = ey;
+    } else if (edge.type === 'v-down-right') {
+      const sx = a.left + a.w * 0.54;
+      const sy = a.bottom + 2;
+      const ex = b.left + b.w * 0.28;
+      const ey = b.top - 4;
+      const midY = (sy + ey) * 0.5;
+      d = `M ${sx} ${sy} C ${sx} ${midY}, ${ex} ${midY}, ${ex} ${ey}`;
+      pillX = (sx + ex) * 0.5;
+      pillY = midY;
+    } else if (edge.type === 'right-rail') {
+      const sx = a.right + 2;
+      const sy = a.cy;
+      const rx = Math.min(b.right - 14, Math.max(a.right + 26, b.cx + 22));
+      const ey = b.bottom + 4;
+      const r = 10;
+      d = `M ${sx} ${sy} L ${rx - r} ${sy} Q ${rx} ${sy}, ${rx} ${sy - r} L ${rx} ${ey}`;
+      pillX = rx;
+      pillY = (b.bottom + a.top) * 0.5 + 2.5;
+    }
+
+    return { d, pillX, pillY, dotX, dotY };
+  }
+
+  function renderOptFlowGraph() {
+    const stage = $('opt-flow-stage');
+    const edgesLayer = $('opt-flow-edges-layer');
+    const pillsLayer = $('opt-flow-pills');
+    const svg = $('opt-flow-svg');
+    if (!stage || !edgesLayer || !pillsLayer || !svg) return;
+
+    const sRect = stage.getBoundingClientRect();
+    if (sRect.width < 100 || sRect.height < 60) return;
+
+    svg.setAttribute('viewBox', `0 0 ${sRect.width} ${sRect.height}`);
+    const boxes = {};
+    stage.querySelectorAll('[data-flow-node]').forEach(el => {
+      const nr = el.getBoundingClientRect();
+      boxes[el.dataset.flowNode] = {
+        left: nr.left - sRect.left,
+        top: nr.top - sRect.top,
+        right: nr.right - sRect.left,
+        bottom: nr.bottom - sRect.top,
+        w: nr.width,
+        h: nr.height,
+        cx: nr.left - sRect.left + nr.width * 0.5,
+        cy: nr.top - sRect.top + nr.height * 0.5
+      };
+    });
+
+    edgesLayer.textContent = '';
+    pillsLayer.textContent = '';
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    OPT_FLOW_EDGES.forEach(edge => {
+      const geom = buildOptEdgeGeometry(edge, boxes);
+      if (!geom || !geom.d) return;
+
+      const g = document.createElementNS(SVG_NS, 'g');
+      g.setAttribute('class', 'opt-edge-group');
+      g.dataset.flowEdge = edge.id;
+      if (!edge.pill) {
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('role', 'button');
+        g.setAttribute('aria-label', `${edge.title}: ${edge.meta}`);
+      }
+
+      const vis = document.createElementNS(SVG_NS, 'path');
+      vis.setAttribute('d', geom.d);
+      vis.setAttribute('class', `opt-edge-line tone-${edge.tone}${edge.dashed ? ' is-dashed' : ''}`);
+      vis.setAttribute('marker-end', `url(#opt-arr-${edge.tone})`);
+      g.appendChild(vis);
+
+      if (geom.dotX !== null && !edge.pill) {
+        const dot = document.createElementNS(SVG_NS, 'circle');
+        dot.setAttribute('cx', geom.dotX.toFixed(1));
+        dot.setAttribute('cy', geom.dotY.toFixed(1));
+        dot.setAttribute('r', '3.3');
+        dot.setAttribute('class', `opt-edge-dot tone-${edge.tone}`);
+        g.appendChild(dot);
+      }
+
+      const hit = document.createElementNS(SVG_NS, 'path');
+      hit.setAttribute('d', geom.d);
+      hit.setAttribute('class', 'opt-edge-hit');
+      g.appendChild(hit);
+      edgesLayer.appendChild(g);
+
+      if (edge.pill) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = `opt-edge-pill tone-${edge.tone}`;
+        pill.dataset.flowEdge = edge.id;
+        pill.style.left = `${geom.pillX.toFixed(1)}px`;
+        pill.style.top = `${geom.pillY.toFixed(1)}px`;
+        pill.textContent = edge.pill;
+        pill.setAttribute('aria-label', `${edge.title}: ${edge.meta}`);
+        pillsLayer.appendChild(pill);
+      }
+    });
+
+    if (optFlowActive) applyOptFlowSelection(optFlowActive);
+  }
+
+  function scheduleOptFlowRender() {
+    cancelAnimationFrame(optFlowRaf);
+    optFlowRaf = requestAnimationFrame(renderOptFlowGraph);
+  }
+
+  function initOptFlowGraph() {
+    const stage = $('opt-flow-stage');
+    if (!stage || optFlowWired) return;
+    optFlowWired = true;
+
+    const handleTriggerTarget = target => {
+      const nodeEl = target.closest('[data-flow-node]');
+      if (nodeEl) return { type: 'node', id: nodeEl.dataset.flowNode };
+      const edgeEl = target.closest('[data-flow-edge]');
+      if (edgeEl) return { type: 'edge', id: edgeEl.dataset.flowEdge };
+      return null;
+    };
+
+    stage.addEventListener('pointerover', e => {
+      const item = handleTriggerTarget(e.target);
+      if (item) applyOptFlowSelection(item);
+    });
+
+    stage.addEventListener('pointerleave', () => {
+      applyOptFlowSelection(optFlowPinned);
+    });
+
+    stage.addEventListener('focusin', e => {
+      const item = handleTriggerTarget(e.target);
+      if (item) applyOptFlowSelection(item);
+    });
+
+    stage.addEventListener('focusout', e => {
+      if (!stage.contains(e.relatedTarget)) {
+        applyOptFlowSelection(optFlowPinned);
+      }
+    });
+
+    stage.addEventListener('click', e => {
+      const item = handleTriggerTarget(e.target);
+      if (!item) {
+        optFlowPinned = null;
+        applyOptFlowSelection(null);
+        return;
+      }
+      if (optFlowPinned && optFlowPinned.type === item.type && optFlowPinned.id === item.id) {
+        optFlowPinned = null;
+      } else {
+        optFlowPinned = item;
+      }
+      applyOptFlowSelection(optFlowPinned);
+    });
+
+    stage.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const item = handleTriggerTarget(e.target);
+      if (!item || item.type !== 'edge') return;
+      if (e.target.tagName.toLowerCase() !== 'button') {
+        e.preventDefault();
+        optFlowPinned = (optFlowPinned?.id === item.id) ? null : item;
+        applyOptFlowSelection(optFlowPinned);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if ($('how-modal')?.classList.contains('open')) scheduleOptFlowRender();
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     HOW THE HUMAN BRAIN APPROACHES SUDOKU — 5-STAGE WORKBENCH
+  ═══════════════════════════════════════════════════════════════════ */
+  const BRAIN_HABITS = [
+    {
+      badge: 'Habit 01 of 05 · Eye Elimination',
+      title: 'Cross Out What Is Already Taken',
+      thought: '“Before guessing anything, my eyes sweep along this row, down the column, and around the 3×3 box to cross out every digit I can already see.”',
+      human: 'Look at the highlighted center square. Instead of testing numbers 1–9 one by one in your head, notice the blockers sitting in its Row (2, 6, 8), Column (1, 5), and Box (3, 4, 9). Rule those out visually.',
+      solverHtml: 'Merges <code>rowUsed</code>, <code>colUsed</code>, and <code>boxUsed</code> 64-bit masks inside <code>candidateMask()</code> so any N×N grid crosses out all seen digits in one CPU step.'
+    },
+    {
+      badge: 'Habit 02 of 05 · Forced Move',
+      title: 'Spot the Lone Survivor',
+      thought: '“Every digit except 7 has been crossed out here! Filling 7 in immediately knocks 7 out of the tiny pencil notes next door.”',
+      human: 'Once 8 of the 9 options are eliminated, only one number can legally fit inside that square. You ink it in right away and glance at adjacent squares to cross that new digit off their lists.',
+      solverHtml: 'Detects single-bit masks via <code>isSingleBit()</code> inside <code>cellQueue</code> first, then wakes only neighboring empty squares via Filled-Peer Skipping.'
+    },
+    {
+      badge: 'Habit 03 of 05 · Pattern Scan',
+      title: 'Hunt for One Digit’s Sole Home',
+      thought: '“None of these squares is down to a single digit on its own—let me sweep rows and columns just asking: where can a 7 still hide in this box?”',
+      human: 'Notice every blank square still holds 2 candidates. Instead of staring at each cell individually, trace where external 7s block Row 4, Row 5, and Column 5—leaving only one unblocked square for 7.',
+      solverHtml: 'Sweeps each unit linearly with <code>seenOnce</code> and <code>seenTwice</code> bitmasks inside <code>checkHiddenSingles()</code> to isolate any digit locked to a single empty cell.'
+    },
+    {
+      badge: 'Habit 04 of 05 · Calculated Risk',
+      title: 'Write Pencil Marks & Pick 50/50 Odds',
+      thought: '“Pure scanning paused—zero forced moves remain. Rather than guessing on a 4-way square (25% odds), I’ll bookmark this tight 50/50 split and test one number.”',
+      human: 'Skilled players minimize branching regret: compare candidate counts, find the tightest square ({2, 8}), jot a tentative 2? in pencil, and keep a mental bookmark in case it goes wrong.',
+      solverHtml: 'At fixed point, Minimum Remaining Values (MRV) scans the live empty list via <code>findBestCell()</code> to branch strictly on the cell with the fewest bits.'
+    },
+    {
+      badge: 'Habit 05 of 05 · Catch & Rewind',
+      title: 'Spot Dead Ends & Erase Back',
+      thought: '“Wait—playing 2? just forced two 5s into the same box! No problem: erase back to my 50/50 bookmark and flip straight to 8.”',
+      human: 'Humans catch rule clashes immediately instead of pushing deeper down a broken trail. You unwind back to your tentative hypothesis and continue confidently along the alternate branch.',
+      solverHtml: 'Fail-fast cell/unit contradiction checks abort broken deduction immediately, and the LIFO Undo Log reverses bitmasks and empty-cell links cleanly in-place.'
+    }
+  ];
+
+  const brainState = {
+    step: 0,
+    visited: new Set([0]),
+    scan: { row: false, col: false, box: false },
+    lonePlaced: false,
+    hiddenSwept: false,
+    hiddenPlaced: false,
+    splitChoice: 0,
+    rewound: false
+  };
+
+  function makeSightChip(label, stateClass, onClick) {
+    const el = document.createElement(onClick ? 'button' : 'span');
+    if (onClick) {
+      el.type = 'button';
+      el.addEventListener('click', onClick);
+    }
+    el.className = `brain-sight-chip ${stateClass || ''}`.trim();
+    el.textContent = label;
+    return el;
+  }
+
+  function makePencilGrid(opts = {}) {
+    const {
+      cands = [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      struck = new Set(),
+      survivors = new Set(),
+      mrvDigits = new Set()
+    } = opts;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'brain-pencils';
+    const candSet = new Set(cands);
+    for (let d = 1; d <= 9; d++) {
+      const span = document.createElement('span');
+      span.className = 'brain-pencil-d';
+      if (!candSet.has(d)) {
+        span.classList.add('is-blank');
+        span.textContent = '0';
+      } else {
+        span.textContent = String(d);
+        if (struck.has(d)) span.classList.add('is-struck');
+        else if (survivors.has(d)) span.classList.add('is-survivor');
+        else if (mrvDigits.has(d)) span.classList.add('is-mrv');
+      }
+      wrap.appendChild(span);
+    }
+    return wrap;
+  }
+
+  function makeBrainCell(cfg) {
+    const isInteractive = typeof cfg.onClick === 'function';
+    const el = document.createElement(isInteractive ? 'button' : 'div');
+    if (isInteractive) el.type = 'button';
+    el.className = `brain-cell ${cfg.classes || ''}`.trim();
+    if (cfg.ariaLabel) el.setAttribute('aria-label', cfg.ariaLabel);
+    if (isInteractive) el.addEventListener('click', cfg.onClick);
+
+    if (cfg.digit !== undefined && cfg.digit !== null) {
+      if (cfg.tag) {
+        const tag = document.createElement('span');
+        tag.className = `brain-cell-tag ${cfg.tagClass || ''}`.trim();
+        tag.textContent = cfg.tag;
+        el.appendChild(tag);
+      }
+      const num = document.createElement('span');
+      num.className = 'brain-cell-digit';
+      num.textContent = String(cfg.digit);
+      el.appendChild(num);
+    } else if (cfg.pencils) {
+      el.appendChild(makePencilGrid(cfg.pencils));
+    }
+    return el;
+  }
+
+  function makeBrainBtn(label, cls, onClick, disabled = false) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls;
+    btn.textContent = label;
+    btn.disabled = disabled;
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function setBrainBookmark(text, tone = '') {
+    const bar = $('brain-bookmark-bar');
+    if (!bar) return;
+    bar.className = `brain-bookmark-bar ${tone ? `tone-${tone}` : ''}`.trim();
+    bar.textContent = text;
+  }
+
+  function renderBrainScene(stepIdx) {
+    const colBox = $('brain-col-sightlines');
+    const rowBox = $('brain-row-sightlines');
+    const gridEl = $('brain-mini-grid');
+    const actEl = $('brain-action-bar');
+    if (!colBox || !rowBox || !gridEl || !actEl) return;
+
+    colBox.textContent = '';
+    rowBox.textContent = '';
+    gridEl.textContent = '';
+    actEl.textContent = '';
+
+    if (stepIdx === 0) {
+      const { row, col, box } = brainState.scan;
+      const toggle = unit => {
+        brainState.scan[unit] = !brainState.scan[unit];
+        renderBrainWorkbench();
+      };
+      colBox.append(
+        makeSightChip('—', 'is-dim'),
+        makeSightChip('1, 5', `is-clickable ${col ? 'is-active-scan' : ''}`, () => toggle('col')),
+        makeSightChip('—', 'is-dim')
+      );
+      rowBox.append(
+        makeSightChip('—', 'is-dim'),
+        makeSightChip('2, 6, 8', `is-clickable ${row ? 'is-active-scan' : ''}`, () => toggle('row')),
+        makeSightChip('—', 'is-dim')
+      );
+
+      const struck = new Set();
+      if (row) [2, 6, 8].forEach(d => struck.add(d));
+      if (col) [1, 5].forEach(d => struck.add(d));
+      if (box) [3, 4, 9].forEach(d => struck.add(d));
+      const allDone = row && col && box;
+      const remaining = 9 - struck.size;
+
+      const cells = [
+        { digit: 3, classes: `is-given ${box ? 'is-box-lit' : ''}` },
+        { pencils: { cands: [1, 2, 6] }, classes: col ? '' : '' },
+        { digit: 9, classes: `is-given ${box ? 'is-box-lit' : ''}` },
+        { pencils: { cands: [1, 7] }, classes: row ? 'is-beam' : '' },
+        {
+          classes: allDone ? 'is-target-emerald' : 'is-target',
+          tag: allDone ? 'Only 7' : `${remaining} left`,
+          tagClass: allDone ? 'tag-lock' : '',
+          pencils: { cands: [1, 2, 3, 4, 5, 6, 7, 8, 9], struck, survivors: allDone ? new Set([7]) : new Set() },
+          ariaLabel: `Focus square with ${remaining} remaining candidates`,
+          onClick: () => {
+            const next = !allDone;
+            brainState.scan = { row: next, col: next, box: next };
+            renderBrainWorkbench();
+          }
+        },
+        { pencils: { cands: [1, 5] }, classes: row ? 'is-beam' : '' },
+        { pencils: { cands: [5, 6] } },
+        { pencils: { cands: [2, 7] }, classes: col ? 'is-beam' : '' },
+        { digit: 4, classes: `is-given ${box ? 'is-box-lit' : ''}` }
+      ];
+      cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
+
+      if (allDone) {
+        setBrainBookmark('Only 7 survives! (8 digits eliminated across Row, Col & Box)', 'green');
+      } else {
+        setBrainBookmark(`${remaining} options left in focus square · Click Row, Col, or Box to cross digits out`);
+      }
+
+      actEl.append(
+        makeBrainBtn('Row (2,6,8)', `btn-brain-chip ${row ? 'is-done' : ''}`, () => toggle('row')),
+        makeBrainBtn('Col (1,5)', `btn-brain-chip ${col ? 'is-done' : ''}`, () => toggle('col')),
+        makeBrainBtn('Box (3,4,9)', `btn-brain-chip ${box ? 'is-done' : ''}`, () => toggle('box')),
+        makeBrainBtn(allDone ? 'Next: Place Lone 7' : 'Scan all 3', 'btn-brain-act', () => {
+          if (allDone) {
+            setBrainStep(1);
+          } else {
+            brainState.scan = { row: true, col: true, box: true };
+            renderBrainWorkbench();
+          }
+        })
+      );
+      if (row || col || box) {
+        actEl.append(makeBrainBtn('Reset', 'btn-brain-reset', () => {
+          brainState.scan = { row: false, col: false, box: false };
+          renderBrainWorkbench();
+        }));
+      }
+      return;
+    }
+
+    if (stepIdx === 1) {
+      const done = brainState.lonePlaced;
+      colBox.append(
+        makeSightChip('—', 'is-dim'),
+        makeSightChip('1, 5', 'is-dim'),
+        makeSightChip('—', 'is-dim')
+      );
+      rowBox.append(
+        makeSightChip('—', 'is-dim'),
+        makeSightChip('2, 6, 8', 'is-dim'),
+        makeSightChip('—', 'is-dim')
+      );
+
+      const cells = [
+        { digit: 3, classes: 'is-given' },
+        { pencils: { cands: [1, 2, 6] } },
+        { digit: 9, classes: 'is-given' },
+        {
+          classes: done ? 'is-target-emerald' : '',
+          tag: done ? 'Now 1' : '',
+          tagClass: 'tag-lock',
+          pencils: {
+            cands: [1, 7],
+            struck: done ? new Set([7]) : new Set(),
+            survivors: done ? new Set([1]) : new Set()
+          }
+        },
+        done
+          ? {
+            digit: 7,
+            classes: 'is-placed',
+            tag: 'Solved',
+            tagClass: 'tag-lock',
+            ariaLabel: 'Center cell solved with 7',
+            onClick: () => { brainState.lonePlaced = false; renderBrainWorkbench(); }
+          }
+          : {
+            classes: 'is-target-emerald',
+            tag: '1 left',
+            tagClass: 'tag-lock',
+            pencils: { cands: [7], survivors: new Set([7]) },
+            ariaLabel: 'Click to place lone survivor 7',
+            onClick: () => { brainState.lonePlaced = true; renderBrainWorkbench(); }
+          },
+        { pencils: { cands: [1, 5] } },
+        { pencils: { cands: [5, 6] } },
+        {
+          classes: done ? 'is-target-emerald' : '',
+          tag: done ? 'Now 2' : '',
+          tagClass: 'tag-lock',
+          pencils: {
+            cands: [2, 7],
+            struck: done ? new Set([7]) : new Set(),
+            survivors: done ? new Set([2]) : new Set()
+          }
+        },
+        { digit: 4, classes: 'is-given' }
+      ];
+      cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
+
+      if (done) {
+        setBrainBookmark('Locked 7! Placing it crossed 7 off neighbors — revealing lone 1 and 2', 'green');
+        actEl.append(
+          makeBrainBtn('Next: Hunt One Digit', 'btn-brain-act', () => setBrainStep(2)),
+          makeBrainBtn('Reset', 'btn-brain-reset', () => {
+            brainState.lonePlaced = false;
+            renderBrainWorkbench();
+          })
+        );
+      } else {
+        setBrainBookmark('Center square has only 7 left — tap it to ink 7 and trigger the ripple');
+        actEl.append(makeBrainBtn('Write Lone 7', 'btn-brain-act', () => {
+          brainState.lonePlaced = true;
+          renderBrainWorkbench();
+        }));
+      }
+      return;
+    }
+
+    if (stepIdx === 2) {
+      const swept = brainState.hiddenSwept;
+      const locked = brainState.hiddenPlaced;
+      const triggerSweep = () => {
+        brainState.hiddenSwept = true;
+        renderBrainWorkbench();
+      };
+
+      colBox.append(
+        makeSightChip('Open', 'is-dim'),
+        makeSightChip('Col: 7', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
+        makeSightChip('Open', swept ? 'is-active-emerald' : 'is-dim')
+      );
+      rowBox.append(
+        makeSightChip('Row: 7', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
+        makeSightChip('Row: 7', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
+        makeSightChip('Open', swept ? 'is-active-emerald' : 'is-dim')
+      );
+
+      const cells = [
+        { pencils: { cands: [1, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { digit: 8, classes: `is-given ${swept ? 'is-beam' : ''}` },
+        { pencils: { cands: [4, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { digit: 2, classes: `is-given ${swept ? 'is-beam' : ''}` },
+        { pencils: { cands: [5, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { digit: 1, classes: `is-given ${swept ? 'is-beam' : ''}` },
+        { digit: 3, classes: 'is-given' },
+        { pencils: { cands: [4, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        locked
+          ? {
+            digit: 7,
+            classes: 'is-placed',
+            tag: 'Hidden 7',
+            tagClass: 'tag-lock',
+            ariaLabel: 'Bottom-right cell locked as 7',
+            onClick: () => { brainState.hiddenPlaced = false; renderBrainWorkbench(); }
+          }
+          : {
+            classes: swept ? 'is-target-emerald' : '',
+            tag: swept ? 'Sole 7' : '',
+            tagClass: 'tag-lock',
+            pencils: { cands: [4, 7], survivors: swept ? new Set([7]) : new Set() },
+            ariaLabel: 'Bottom-right cell with candidates 4 and 7',
+            onClick: () => {
+              if (!brainState.hiddenSwept) {
+                brainState.hiddenSwept = true;
+              } else {
+                brainState.hiddenPlaced = true;
+              }
+              renderBrainWorkbench();
+            }
+          }
+      ];
+      cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
+
+      if (locked) {
+        setBrainBookmark('Locked 7 into R6,C6 — its only unblocked home in this box!', 'green');
+        actEl.append(
+          makeBrainBtn('Next: 50/50 Choice', 'btn-brain-act', () => setBrainStep(3)),
+          makeBrainBtn('Reset', 'btn-brain-reset', () => {
+            brainState.hiddenSwept = false;
+            brainState.hiddenPlaced = false;
+            renderBrainWorkbench();
+          })
+        );
+      } else if (swept) {
+        setBrainBookmark('External 7s cross off 4 cells — only bottom-right {4,7} stays open for 7!', 'green');
+        actEl.append(
+          makeBrainBtn('Place 7 in Sole Home', 'btn-brain-act', () => {
+            brainState.hiddenPlaced = true;
+            renderBrainWorkbench();
+          }),
+          makeBrainBtn('Reset', 'btn-brain-reset', () => {
+            brainState.hiddenSwept = false;
+            renderBrainWorkbench();
+          })
+        );
+      } else {
+        setBrainBookmark('No cell has a lone option — sweep external 7s to hunt where 7 fits');
+        actEl.append(makeBrainBtn('Sweep sightlines for 7', 'btn-brain-act', triggerSweep));
+      }
+      return;
+    }
+
+    if (stepIdx === 3) {
+      const choice = brainState.splitChoice;
+      colBox.append(makeSightChip('Stalled', 'is-dim'), makeSightChip('2 opts', 'is-dim'), makeSightChip('4 opts', 'is-dim'));
+      rowBox.append(makeSightChip('No singles', 'is-dim'), makeSightChip('—', 'is-dim'), makeSightChip('3 opts', 'is-dim'));
+
+      const pick = val => {
+        brainState.splitChoice = (brainState.splitChoice === val) ? 0 : val;
+        renderBrainWorkbench();
+      };
+
+      const cells = [
+        { digit: 3, classes: 'is-given' },
+        choice
+          ? {
+            digit: `${choice}?`,
+            classes: 'is-guess',
+            tag: 'Guess #1',
+            tagClass: 'tag-guess',
+            ariaLabel: `Tentative guess ${choice}`,
+            onClick: () => pick(choice)
+          }
+          : {
+            classes: 'is-target',
+            tag: '50/50',
+            tagClass: 'tag-odds',
+            pencils: { cands: [2, 8], mrvDigits: new Set([2, 8]) },
+            ariaLabel: 'Tightest 2-option 50/50 square with candidates 2 and 8',
+            onClick: () => pick(2)
+          },
+        {
+          tag: '25%',
+          pencils: { cands: [2, 4, 8, 9] }
+        },
+        { digit: 7, classes: 'is-given' },
+        { digit: 5, classes: 'is-given' },
+        { digit: 6, classes: 'is-given' },
+        { tag: '33%', pencils: { cands: [2, 4, 8] } },
+        { digit: 1, classes: 'is-given' },
+        { tag: '33%', pencils: { cands: [4, 8, 9] } }
+      ];
+      cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
+
+      if (choice) {
+        setBrainBookmark(`Bookmark saved: Hypothesis #1 tries ${choice}? in top-center 50/50 cell`, 'amber');
+      } else {
+        setBrainBookmark('Compare 25% odds ({2,4,8,9}) vs tight 50/50 square ({2,8})');
+      }
+
+      actEl.append(
+        makeBrainBtn('Try 2? (50/50)', `btn-brain-chip ${choice === 2 ? 'is-done' : ''}`, () => pick(2)),
+        makeBrainBtn('Try 8? (50/50)', `btn-brain-chip ${choice === 8 ? 'is-done' : ''}`, () => pick(8)),
+        makeBrainBtn('Next: See What Happens', 'btn-brain-act', () => setBrainStep(4))
+      );
+      if (choice) {
+        actEl.append(makeBrainBtn('Reset', 'btn-brain-reset', () => {
+          brainState.splitChoice = 0;
+          renderBrainWorkbench();
+        }));
+      }
+      return;
+    }
+
+    // Step 4: Clash & Rewind
+    const rewound = brainState.rewound;
+    colBox.append(makeSightChip('—', 'is-dim'), makeSightChip(rewound ? 'Fixed: 8' : 'Clash!', rewound ? 'is-active-emerald' : 'is-active-scan'), makeSightChip('—', 'is-dim'));
+    rowBox.append(makeSightChip(rewound ? 'Valid' : '2? Guess', rewound ? 'is-active-emerald' : 'is-dim'), makeSightChip('—', 'is-dim'), makeSightChip('—', 'is-dim'));
+
+    const toggleRewind = () => {
+      brainState.rewound = !brainState.rewound;
+      renderBrainWorkbench();
+    };
+
+    const cells = rewound
+      ? [
+        { digit: 3, classes: 'is-given' },
+        { digit: 8, classes: 'is-placed', tag: 'Flipped', tagClass: 'tag-lock', ariaLabel: 'Rewound and solved with 8', onClick: toggleRewind },
+        { digit: 4, classes: 'is-placed' },
+        { digit: 7, classes: 'is-given' },
+        { digit: 2, classes: 'is-placed' },
+        { digit: 6, classes: 'is-given' },
+        { digit: 9, classes: 'is-placed' },
+        { digit: 1, classes: 'is-given' },
+        { digit: 5, classes: 'is-placed', tag: 'Clean', tagClass: 'tag-lock' }
+      ]
+      : [
+        { digit: 3, classes: 'is-given' },
+        { digit: '2?', classes: 'is-guess', tag: 'Guess #1', tagClass: 'tag-guess', ariaLabel: 'Click to erase back to 50/50 split', onClick: toggleRewind },
+        { digit: '9?', classes: 'is-guess' },
+        { digit: 7, classes: 'is-given' },
+        { digit: 5, classes: 'is-clash', tag: 'Clash!', tagClass: 'tag-clash' },
+        { digit: 6, classes: 'is-given' },
+        { digit: 5, classes: 'is-clash', tag: 'Clash!', tagClass: 'tag-clash' },
+        { digit: 1, classes: 'is-given' },
+        { digit: '4?', classes: 'is-guess' }
+      ];
+    cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
+
+    if (rewound) {
+      setBrainBookmark('Erased back to 50/50 bookmark, flipped to 8 — all 9 digits click cleanly!', 'green');
+      actEl.append(
+        makeBrainBtn('Replay Clash', 'btn-brain-chip', toggleRewind),
+        makeBrainBtn('Back to Start', 'btn-brain-act', () => setBrainStep(0))
+      );
+    } else {
+      setBrainBookmark('Dead end! Assuming 2? forced two 5s inside the same box', 'red');
+      actEl.append(makeBrainBtn('Erase Back to 50/50 & Try 8', 'btn-brain-act', toggleRewind));
+    }
+  }
+
+  function renderBrainWorkbench() {
+    const idx = brainState.step;
+    const habit = BRAIN_HABITS[idx];
+    if (!habit) return;
+
+    document.querySelectorAll('.brain-tab').forEach(tab => {
+      const s = +tab.dataset.brainStep;
+      const active = s === idx;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    const panel = $('brain-studio-panel');
+    if (panel) panel.setAttribute('aria-labelledby', `brain-tab-${idx}`);
+
+    const badgeEl = $('brain-habit-badge');
+    const titleEl = $('brain-narr-title');
+    const thoughtEl = $('brain-thought-bubble');
+    const humanEl = $('brain-human-text');
+    const solverEl = $('brain-solver-text');
+    const counterEl = $('brain-step-counter');
+    const dotsEl = $('brain-progress-dots');
+    const prevBtn = $('brain-prev-btn');
+    const nextBtn = $('brain-next-btn');
+
+    if (badgeEl) badgeEl.textContent = habit.badge;
+    if (titleEl) titleEl.textContent = habit.title;
+    if (thoughtEl) thoughtEl.textContent = habit.thought;
+    if (humanEl) humanEl.textContent = habit.human;
+    if (solverEl) solverEl.innerHTML = habit.solverHtml;
+    if (counterEl) counterEl.textContent = `${idx + 1} / ${BRAIN_HABITS.length}`;
+
+    if (dotsEl) {
+      dotsEl.textContent = '';
+      for (let i = 0; i < BRAIN_HABITS.length; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'brain-prog-dot';
+        if (i === idx) dot.classList.add('is-current');
+        else if (brainState.visited.has(i)) dot.classList.add('is-visited');
+        dotsEl.appendChild(dot);
+      }
+    }
+
+    if (prevBtn) prevBtn.disabled = idx === 0;
+    if (nextBtn) nextBtn.disabled = idx === BRAIN_HABITS.length - 1;
+
+    renderBrainScene(idx);
+  }
+
+  function setBrainStep(idx) {
+    if (idx < 0 || idx >= BRAIN_HABITS.length) return;
+    brainState.step = idx;
+    brainState.visited.add(idx);
+    renderBrainWorkbench();
+  }
+
+  function initBrainWorkbench() {
+    const tabList = $('brain-tabs');
+    if (!tabList || tabList.dataset.wired) return;
+    tabList.dataset.wired = '1';
+
+    tabList.addEventListener('click', e => {
+      const btn = e.target.closest('.brain-tab');
+      if (!btn) return;
+      setBrainStep(+btn.dataset.brainStep);
+    });
+
+    tabList.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const tabs = Array.from(tabList.querySelectorAll('.brain-tab'));
+      const cur = tabs.indexOf(document.activeElement);
+      if (cur === -1) return;
+      e.preventDefault();
+      let next = cur;
+      if (e.key === 'ArrowRight') next = (cur + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') next = (cur - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = tabs.length - 1;
+      setBrainStep(next);
+      tabs[next]?.focus();
+    });
+
+    $('brain-prev-btn')?.addEventListener('click', () => setBrainStep(brainState.step - 1));
+    $('brain-next-btn')?.addEventListener('click', () => setBrainStep(brainState.step + 1));
+
+    renderBrainWorkbench();
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
      INITIAL BOOTSTRAP (Default 9x9 -> Medium)
   ═══════════════════════════════════════════════════════════════════ */
   const defaultPuzzle = PUZZLES_BY_SIZE['3x3'].find(p => p.name === 'Medium') || PUZZLES_BY_SIZE['3x3'][1];
+  initOptFlowGraph();
+  initBrainWorkbench();
   updateSpeedLabel();
   setPlayButtonState(false);
   setBoardSize(3, 3, { autoLoadFirst: false });

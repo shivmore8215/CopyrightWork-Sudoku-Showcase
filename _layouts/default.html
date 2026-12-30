@@ -7,7 +7,7 @@
 
 {% seo %}
     <link rel="stylesheet" href="{{ "/assets/css/style.css?v=" | append: site.github.build_revision | relative_url }}">
-    <link rel="stylesheet" href="{{ "/assets/css/readme.css?v=20261228a" | relative_url }}">
+    <link rel="stylesheet" href="{{ "/assets/css/readme.css?v=20261228h" | relative_url }}">
     {% include head-custom.html %}
   </head>
   <body class="docs-body">
@@ -58,12 +58,6 @@
           </div>
           <ul class="docs-toc-list" id="docs-toc-list"></ul>
         </div>
-
-        <div class="docs-side-card">
-          <div class="docs-side-title">See Every Rule Live</div>
-          <p class="docs-side-desc">Step through 4×4, 6×6, 9×9, 16×16, and custom puzzles with bitmask pencil marks and an interactive Memory Stack.</p>
-          <a class="docs-side-btn" href="{{ "/SudokuVisualizer" | absolute_url }}">Launch Visualizer →</a>
-        </div>
       </aside>
 
       <main class="docs-article" id="docs-content">
@@ -81,7 +75,7 @@
 
     <footer class="docs-footer">
       <div class="docs-footer-owners">
-        Owners: 1).SHIVRAJ VIJAY MORE &nbsp; 2).DHANALAKSHMI SHRIMANT KARE &nbsp; 3).NIVEDITA SANJAY PAWAR
+        <span>Owners: 1).SHIVRAJ VIJAY MORE</span> &nbsp; <button type="button" class="docs-owner-trigger" id="docs-wish-reveal-trigger" aria-expanded="false" aria-controls="docs-wish-card">2).DHANALAKSHMI SHRIMANT KARE</button> &nbsp; <span>3).NIVEDITA SANJAY PAWAR</span>
       </div>
       <div>
         Copyright © 2026: All Rights Reserved.
@@ -99,6 +93,209 @@
       (function () {
         var root = document.getElementById('docs-content');
         if (!root) return;
+
+        // 0. Upgrade "Repository Authors / Authors & Research Team" into the 3-card elevated podium layout
+        (function buildTeamPodium() {
+          var authorsH2 = root.querySelector('h2[id="12-repository-authors"]');
+          var teamH3 = root.querySelector('h3[id="authors--research-team"]');
+          if (!authorsH2 || !teamH3) return;
+          var teamTbl = teamH3.nextElementSibling;
+          while (teamTbl && teamTbl.tagName !== 'TABLE') {
+            teamTbl = teamTbl.nextElementSibling;
+          }
+          if (!teamTbl) return;
+
+          var rows = Array.from(teamTbl.querySelectorAll('tbody tr'));
+          if (!rows.length) return;
+
+          var roleIconSvg = function (roleText) {
+            var r = (roleText || '').toLowerCase();
+            if (r.indexOf('architect') !== -1) {
+              return '<svg class="docs-team-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 2 5.4l6 3.2 6-3.2-6-3.2Z"/><path d="m2 8.2 6 3.2 6-3.2"/><path d="m2 11 6 3.2 6-3.2"/></svg>';
+            }
+            if (r.indexOf('constraint') !== -1 || r.indexOf('specialist') !== -1) {
+              return '<svg class="docs-team-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h11"/><circle cx="5.5" cy="4.2" r="1.3" fill="currentColor"/><circle cx="10.8" cy="8" r="1.3" fill="currentColor"/><circle cx="6.8" cy="11.8" r="1.3" fill="currentColor"/></svg>';
+            }
+            return '<svg class="docs-team-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.2" r="2.6"/><path d="M3.2 13.4a4.8 4.8 0 0 1 9.6 0"/></svg>';
+          };
+
+          var codeIconSvg = '<svg class="docs-team-code-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="14" y1="5" x2="10" y2="19"/></svg>';
+
+          var section = document.createElement('section');
+          section.className = 'docs-team-section';
+          section.setAttribute('aria-labelledby', '12-repository-authors');
+
+          var header = document.createElement('div');
+          header.className = 'docs-team-header';
+          header.innerHTML =
+            '<div class="docs-team-title-row">' +
+              '<span class="docs-team-rule docs-team-rule-left" aria-hidden="true"></span>' +
+              '<h2 class="docs-team-title" id="12-repository-authors">' + codeIconSvg + '<span>Repository Authors</span></h2>' +
+              '<span class="docs-team-rule docs-team-rule-right" aria-hidden="true"></span>' +
+            '</div>' +
+            '<h3 class="docs-team-subtitle" id="authors--research-team">Authors &amp; Research Team</h3>';
+
+          var stage = document.createElement('div');
+          stage.className = 'docs-team-stage';
+
+          var grid = document.createElement('div');
+          grid.className = 'docs-team-grid';
+
+          rows.forEach(function (tr) {
+            var cells = tr.children;
+            if (cells.length < 4) return;
+            var imgEl = cells[0].querySelector('img');
+            var imgSrc = imgEl ? imgEl.getAttribute('src') : '';
+            var nameText = (cells[1].textContent || '').trim();
+            var roleText = (cells[2].textContent || '').trim();
+            var focusHtml = cells[3].innerHTML;
+
+            var card = document.createElement('article');
+            card.className = 'docs-team-card';
+            card.innerHTML =
+              '<div class="docs-team-avatar-ring">' +
+                '<img class="docs-team-avatar" src="' + imgSrc + '" alt="' + nameText.replace(/"/g, '&quot;') + '" loading="lazy">' +
+              '</div>' +
+              '<div class="docs-team-card-body">' +
+                '<h4 class="docs-team-name"></h4>' +
+                '<div class="docs-team-role-pill">' + roleIconSvg(roleText) + '<span class="docs-team-role-text"></span></div>' +
+                '<div class="docs-team-divider" aria-hidden="true"></div>' +
+                '<p class="docs-team-focus-desc">' + focusHtml + '</p>' +
+              '</div>';
+
+            card.querySelector('.docs-team-name').textContent = nameText;
+            card.querySelector('.docs-team-role-text').textContent = roleText;
+            grid.appendChild(card);
+          });
+
+          stage.appendChild(grid);
+          section.appendChild(header);
+          section.appendChild(stage);
+
+          authorsH2.parentNode.insertBefore(section, authorsH2);
+          authorsH2.remove();
+          teamH3.remove();
+          teamTbl.remove();
+        })();
+
+        // 0b. Upgrade dedication quote into interactive Kitty wish card with popping hearts on hover/click
+        (function buildWishCard() {
+          var blockquotes = Array.from(root.querySelectorAll('blockquote'));
+          var wishBq = blockquotes.find(function (bq) {
+            return /A wish once imagined is now becoming a reality/i.test(bq.textContent || '');
+          });
+          if (!wishBq) return;
+
+          var heartPath = 'M12 20.6C12 20.6 3.5 14.9 3.5 8.8C3.5 5.9 5.8 3.6 8.6 3.6C10.3 3.6 11.4 4.5 12 5.4C12.6 4.5 13.7 3.6 15.4 3.6C18.2 3.6 20.5 5.9 20.5 8.8C20.5 14.9 12 20.6 12 20.6Z';
+          var makeHeartSvg = function (cls, fill) {
+            return '<svg class="' + cls + '" viewBox="0 0 24 24" fill="' + (fill || 'currentColor') + '" aria-hidden="true"><path d="' + heartPath + '"/></svg>';
+          };
+
+          var card = document.createElement('div');
+          card.id = 'docs-wish-card';
+          card.className = 'docs-wish-card';
+          card.hidden = true;
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('aria-label', 'A wish once imagined is now becoming a reality — Kitty');
+
+          card.innerHTML =
+            '<div class="docs-wish-hearts-ambient" aria-hidden="true">' +
+              '<span class="docs-wish-amb-h h1">' + makeHeartSvg('docs-wish-h-svg', '#e11d48') + '</span>' +
+              '<span class="docs-wish-amb-h h2">' + makeHeartSvg('docs-wish-h-svg', '#fb7185') + '</span>' +
+              '<span class="docs-wish-amb-h h3">' + makeHeartSvg('docs-wish-h-svg', '#dc2626') + '</span>' +
+              '<span class="docs-wish-amb-h h4">' + makeHeartSvg('docs-wish-h-svg', '#f43f5e') + '</span>' +
+            '</div>' +
+            '<div class="docs-wish-burst-layer" aria-hidden="true"></div>' +
+            '<p class="docs-wish-line">&ldquo;A wish once imagined is now becoming a reality &mdash; <span class="docs-wish-sign">Kitty🐾</span>&rdquo;</p>';
+
+          var burstLayer = card.querySelector('.docs-wish-burst-layer');
+          var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var hoverCooldown = 0;
+
+          var spawnHearts = function (originX, originY, count) {
+            if (reduceMotion || !burstLayer) return;
+            var colors = ['#dc2626', '#e11d48', '#f43f5e', '#fb7185'];
+            for (var i = 0; i < count; i++) {
+              var span = document.createElement('span');
+              span.className = 'docs-wish-pop-heart';
+              var spreadX = (Math.random() - 0.5) * 150;
+              var liftY = -(52 + Math.random() * 68);
+              var rot = Math.round((Math.random() - 0.5) * 44) + 'deg';
+              var size = Math.round(14 + Math.random() * 12);
+              span.style.left = (originX - size / 2) + 'px';
+              span.style.top = (originY - size / 2) + 'px';
+              span.style.width = size + 'px';
+              span.style.height = size + 'px';
+              span.style.color = colors[i % colors.length];
+              span.style.setProperty('--hx', spreadX.toFixed(1) + 'px');
+              span.style.setProperty('--hy', liftY.toFixed(1) + 'px');
+              span.style.setProperty('--hr', rot);
+              span.style.animationDelay = (i * 35) + 'ms';
+              span.innerHTML = makeHeartSvg('docs-wish-h-svg');
+              burstLayer.appendChild(span);
+              setTimeout((function (node) {
+                return function () {
+                  if (node.parentNode) node.parentNode.removeChild(node);
+                };
+              })(span), 1050);
+            }
+          };
+
+          card.addEventListener('mouseenter', function () {
+            if (card.hidden) return;
+            var now = Date.now();
+            if (now - hoverCooldown < 280) return;
+            hoverCooldown = now;
+            var rect = card.getBoundingClientRect();
+            spawnHearts(rect.width * 0.5, rect.height * 0.5, 5);
+          });
+
+          card.addEventListener('click', function (e) {
+            if (card.hidden) return;
+            var rect = card.getBoundingClientRect();
+            var x = e.clientX ? (e.clientX - rect.left) : rect.width * 0.5;
+            var y = e.clientY ? (e.clientY - rect.top) : rect.height * 0.5;
+            spawnHearts(x, y, 8);
+          });
+
+          card.addEventListener('keydown', function (e) {
+            if (card.hidden) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              var rect = card.getBoundingClientRect();
+              spawnHearts(rect.width * 0.5, rect.height * 0.5, 8);
+            }
+          });
+
+          wishBq.parentNode.replaceChild(card, wishBq);
+          var nextHr = card.nextElementSibling && card.nextElementSibling.tagName === 'HR' ? card.nextElementSibling : null;
+          if (nextHr) nextHr.hidden = true;
+
+          var revealTrigger = document.getElementById('docs-wish-reveal-trigger');
+          if (revealTrigger) {
+            revealTrigger.addEventListener('click', function () {
+              var shouldReveal = card.hidden;
+              card.hidden = !shouldReveal;
+              if (nextHr) nextHr.hidden = !shouldReveal;
+              revealTrigger.setAttribute('aria-expanded', shouldReveal ? 'true' : 'false');
+              if (shouldReveal) {
+                card.classList.remove('is-revealed');
+                void card.offsetWidth;
+                card.classList.add('is-revealed');
+                card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+                setTimeout(function () {
+                  if (!card.hidden) {
+                    var rect = card.getBoundingClientRect();
+                    spawnHearts(rect.width * 0.5, rect.height * 0.5, 7);
+                  }
+                }, 120);
+              } else {
+                card.classList.remove('is-revealed');
+              }
+            });
+          }
+        })();
 
         // 1. Wrap Markdown tables in horizontally scrollable containers for mobile safety
         root.querySelectorAll('table').forEach(function (tbl) {
