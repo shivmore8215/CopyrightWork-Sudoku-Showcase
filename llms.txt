@@ -16,18 +16,18 @@
 - [assets/js/visualizer.js](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/assets/js/visualizer.js): Main visualizer UI controller, playback scrubber, multi-digit edit mode, and `localStorage` persistence.
 
 ## Core Algorithmic Optimizations (12-Step Execution Flow)
-1. **Lookup Tables:** Precomputed `rowBoxBand`, `colBoxBand`, and unit index tables eliminate integer `/` and `%` inside hot loops.
+1. **Lookup Tables:** Precomputed `rowBoxBand`, `colBoxBand`, `cellRowTable`, `cellColTable`, `unitTypeTable`, and `unitIndexTable` tables eliminate integer `/` and `%` inside hot loops using `boxesAcross = n / boxCols`.
 2. **Unit Lookups:** `unitCellsCache[3][N][N][2]` built once in constructor allocates zero arrays during search.
-3. **Live Empty-Cell List:** Doubly linked `emptyPrev[]`/`emptyNext[]` arrays splice filled cells out/back in `O(1)` and restrict MRV scans to empty squares.
-4. **Candidate Masks:** 64-bit `rowUsed`, `colUsed`, `boxUsed` bitmasks (`N ≤ 64`) resolve candidate digits in `O(1)`.
-5. **Primitive Worklists:** Frame-local `IntDeque` rings (`cellQueue` & `unitQueue`) drive iterative ripples without boxing.
-6. **Filled-Peer Skipping:** Filters already-solved neighbor cells (`board[r][c] != 0`) before queueing.
-7. **Worklist Dedup:** Generation stamps (`currentGeneration++`) prevent duplicate queueing in `O(1)` without clearing visited arrays.
-8. **Worklist Propagation:** Drains `cellQueue` first (`isSingleBit` Naked Singles), logs forced moves, ripples peers back to Step 6, or aborts on `mask == 0`.
-9. **Complete-Unit Skip:** Bypasses rows/cols/boxes where `unitUsed == fullMask` in one bit comparison.
-10. **Hidden Singles:** Single-pass `seenOnce`/`seenTwice` detects sole digit homes (rippling peers back to Step 6) and catches missing-digit unit contradictions.
-11. **MRV Selection:** Walks `emptyHead` via `findBestCell()` to terminate Solved (`bestCell == NONE`) or fork on the tightest candidate cell back to Step 6.
-12. **Undo Log:** Frame `IntArrayList` reverses propagated moves + restores `emptyHead` links in strict LIFO order in-place instead of cloning boards.
+3. **Live Empty-Cell List:** Doubly linked `emptyHead`/`emptyTail`/`emptyPrev[]`/`emptyNext[]` arrays (`NONE = -1`) splice filled cells out/back in `O(1)` and restrict MRV scans to empty squares.
+4. **Candidate Masks:** 64-bit `rowUsed`, `colUsed`, `boxUsed` bitmasks (`N ≤ 64`, `fullMask = -1L` for `n == 64`) resolve candidate digits in `O(1)`.
+5. **Primitive Worklists:** Frame-local circular `IntDeque` rings (`cellQueue`, `unitQueue`) and `IntArrayList` undo slices avoid `Integer` boxing and GC churn.
+6. **Filled-Peer Skipping:** `enqueuePeers()` and `enqueueCellIfNeeded()` skip already-solved squares (`board[r][c] != 0`) and avoid row/col/box double visits.
+7. **Worklist Dedup:** Monotonic `currentGeneration++` check + poll-time `= 0L` reset prevents duplicate queueing in `O(1)` without clearing visited arrays.
+8. **Worklist Propagation:** Drains `cellQueue` first (`isSingleBit`, `Long.numberOfTrailingZeros + 1`), logs forced moves, ripples peers back to Step 6, or aborts on `mask == 0`.
+9. **Complete-Unit Skip:** Bypasses rows/cols/boxes where `unitUsed == fullMask` in one bit comparison and caches pass-1 masks inside `unitCellMaskScratch[i]`.
+10. **Hidden Singles:** Single-pass `seenOnce`/`seenTwice` detects sole digit homes (rippling peers back to Step 6) and catches missing-digit unit contradictions (`(fullMask & ~seenOnce & ~unitUsed) != 0`).
+11. **MRV Selection:** Walks `emptyHead` via `findBestCell()` (`Long.bitCount`, exits early on `1`) to terminate Solved (`bestCellCode == NONE`) or fork on the tightest candidate cell back to Step 6.
+12. **Undo Log:** Reverse iteration (`log.size() - 1` down to `0`) restores propagated placements bitmasks and `emptyHead` links in strict LIFO order in-place instead of cloning boards.
 
 ## Verified Uncapped 9×9 Benchmarks (Placements)
 - **Easy (Classic):** Our Approach 51 (0 bt) | Simple BT 4,208 | Reverse BT 1,005 | Spiral BT 2,551 | Best-First 51 (52 clones) | DLX 51 (817 nodes)

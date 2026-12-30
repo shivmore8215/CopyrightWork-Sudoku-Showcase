@@ -7,7 +7,7 @@
 
 {% seo %}
     <link rel="stylesheet" href="{{ "/assets/css/style.css?v=" | append: site.github.build_revision | relative_url }}">
-    <link rel="stylesheet" href="{{ "/assets/css/readme.css?v=20261228h" | relative_url }}">
+    <link rel="stylesheet" href="{{ "/assets/css/readme.css?v=20261230h" | relative_url }}">
     {% include head-custom.html %}
   </head>
   <body class="docs-body">
@@ -32,6 +32,10 @@
             </svg>
             <span>Contents</span>
           </button>
+
+          <a class="docs-nav-ghost docs-nav-graph" id="docs-nav-graph-link" href="#how-the-solver-executes-12-step-architecture-flow">
+            <span>Flow Graph</span>
+          </a>
 
           <a class="docs-nav-ghost" href="#11-comparison-with-traditional-solving-methods">
             <span>Benchmarks</span>
@@ -82,12 +86,23 @@
       </div>
     </footer>
 
-    <button type="button" class="docs-top-btn" id="docs-top-btn" aria-label="Back to top">
-      <svg class="docs-line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M8 12.5V3.5M4 7.5l4-4 4 4"/>
-      </svg>
-      <span>Top</span>
-    </button>
+    <div class="docs-float-stack" aria-label="Quick travel controls">
+      <button type="button" class="docs-graph-btn" id="docs-graph-btn" aria-label="Jump directly to the interactive 12-Step Flow Graph">
+        <svg class="docs-line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="2.5" width="4.2" height="3.5" rx="0.9"/>
+          <rect x="9.8" y="2.5" width="4.2" height="3.5" rx="0.9"/>
+          <rect x="5.9" y="10" width="4.2" height="3.5" rx="0.9"/>
+          <path d="M6.2 4.2h3.6M4.1 6v2.2h3.9M11.9 6v2.2H8"/>
+        </svg>
+        <span>Flow Graph</span>
+      </button>
+      <button type="button" class="docs-top-btn" id="docs-top-btn" aria-label="Back to top">
+        <svg class="docs-line-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 12.5V3.5M4 7.5l4-4 4 4"/>
+        </svg>
+        <span>Top</span>
+      </button>
+    </div>
 
     <script>
       (function () {
@@ -355,21 +370,500 @@
           container.parentNode.replaceChild(flow, container);
         });
 
-        // 4. Build Sticky "On This Page" Outline TOC & ScrollSpy
+        // 3b. Upgrade ASCII 12-Step Control Flow into Interactive Graph with Hover + Click-to-Scroll Navigation
+        var docsFlowShell = null;
+        var renderDocsFlowGraph = function () {};
+        (function buildInteractiveDocsFlow() {
+          var asciiCode = Array.from(root.querySelectorAll('pre code')).find(function (el) {
+            return /PHASE A.*Setup & State Representation/i.test(el.textContent || '') && /1\. Lookup Tables/.test(el.textContent || '');
+          });
+          if (!asciiCode) return;
+          var preContainer = asciiCode.closest('div.highlighter-rouge') || asciiCode.closest('pre') || asciiCode;
+
+          var DOCS_NODES = {
+            'lookup-tables': {
+              kind: 'Point · Step 1', title: 'Lookup Tables', meta: 'Constructor · O(1) Geometry', tone: 'slate',
+              targetId: 'step-1-lookup-tables', targetLabel: 'Read Step 1 ↓',
+              reason: 'Precomputes rowBoxBand, colBoxBand, cellRowTable, cellColTable, unitTypeTable, and unitIndexTable once so coordinate conversions avoid integer / and % inside inner propagation loops.'
+            },
+            'unit-lookups': {
+              kind: 'Point · Step 2', title: 'Unit Lookups', meta: 'Constructor · 3N Peer Cache', tone: 'slate',
+              targetId: 'step-2-unit-lookups', targetLabel: 'Read Step 2 ↓',
+              reason: 'Builds unitCellsCache[3][N][N][2] once per solver instance using boxesAcross = n / boxCols, eliminating coordinate array allocations during hidden-single sweeps.'
+            },
+            'empty-list': {
+              kind: 'Point · Step 3', title: 'Live Empty-Cell List', meta: 'Setup · Doubly Linked Arrays', tone: 'slate',
+              targetId: 'step-3-live-empty-cell-list', targetLabel: 'Read Step 3 ↓',
+              reason: 'Primitive emptyHead, emptyTail, emptyPrev[], and emptyNext[] arrays skip starting clues forever and unlink/restore empty squares in strict O(1) pointer writes.'
+            },
+            'candidate-masks': {
+              kind: 'Point · Step 4', title: 'Candidate Masks', meta: 'Setup · 64-Bit Bitmasks', tone: 'slate',
+              targetId: 'step-4-candidate-masks', targetLabel: 'Read Step 4 ↓',
+              reason: 'Maintains rowUsed[], colUsed[], and boxUsed[] bitmasks up to N ≤ 64 (fullMask = -1L when n == 64), computing legal digits in 3 bitwise CPU operations.'
+            },
+            'primitive-worklists': {
+              kind: 'Point · Step 5', title: 'Primitive Worklists', meta: 'propagate() · IntDeque Rings', tone: 'blue',
+              targetId: 'step-5-primitive-worklists', targetLabel: 'Read Step 5 ↓',
+              reason: 'Frame-local circular IntDeque rings (cellQueue & unitQueue) and IntArrayList undo slices store packed integer codes with zero Integer object boxing or GC pauses.'
+            },
+            'filled-peer-skip': {
+              kind: 'Point · Step 6', title: 'Filled-Peer Skipping', meta: 'Propagate · Dirty Pruning', tone: 'blue',
+              targetId: 'step-6-filled-peer-skipping', targetLabel: 'Read Step 6 ↓',
+              reason: 'enqueuePeers() and enqueueCellIfNeeded() discard any cell where board[row][col] != 0 immediately, keeping propagation effort proportional strictly to unsolved squares.'
+            },
+            'worklist-dedup': {
+              kind: 'Point · Step 7', title: 'Worklist Dedup', meta: 'Propagate · Generation Stamp', tone: 'blue',
+              targetId: 'step-7-worklist-dedup', targetLabel: 'Read Step 7 ↓',
+              reason: 'Increments currentGeneration++ per call, comparing pending generation stamps in O(1) and resetting to 0L at poll() without clearing visited arrays.'
+            },
+            'worklist-prop': {
+              kind: 'Point · Step 8', title: 'Worklist Propagation', meta: 'cellQueue · Naked Singles', tone: 'blue',
+              targetId: 'step-8-worklist-propagation', targetLabel: 'Read Step 8 ↓',
+              reason: 'Drains cellQueue ahead of unit sweeps: detects single-bit masks via isSingleBit() + numberOfTrailingZeros() + 1, cascades peers back to Step 6, or aborts if mask == 0.'
+            },
+            'complete-unit-skip': {
+              kind: 'Point · Step 9', title: 'Complete-Unit Skip', meta: 'unitQueue · Early Exit', tone: 'green',
+              targetId: 'step-9-complete-unit-skip', targetLabel: 'Read Step 9 ↓',
+              reason: 'Tests if (unitUsed == fullMask) return true; in one integer comparison before sweeping any unit, bypassing already-completed rows, columns, and boxes.'
+            },
+            'hidden-singles': {
+              kind: 'Point · Step 10', title: 'Hidden Singles', meta: 'unitQueue · seenOnce / seenTwice', tone: 'green',
+              targetId: 'step-10-hidden-singles', targetLabel: 'Read Step 10 ↓',
+              reason: 'Accumulates seenOnce and seenTwice bitmasks in one linear unit pass (reusing unitCellMaskScratch[i]) to lock digits appearing in only one home and catch missing-digit unit errors.'
+            },
+            'mrv-selection': {
+              kind: 'Point · Step 11', title: 'MRV Selection', meta: 'solveBoard() · Tightest Branch', tone: 'amber',
+              targetId: 'step-11-mrv-selection', targetLabel: 'Read Step 11 ↓',
+              reason: 'Walks emptyHead via Long.bitCount() to pick the empty cell with fewest legal digits (exiting early on 1), terminating Solved on NONE or recursing candidate bits.'
+            },
+            'undo-log': {
+              kind: 'Point · Step 12', title: 'Undo Log', meta: 'undo() · LIFO In-Place Unwind', tone: 'red',
+              targetId: 'step-12-undo-log', targetLabel: 'Read Step 12 ↓',
+              reason: 'Walks frame-local IntArrayList log backwards (size()-1 down to 0) in strict LIFO order so restoreEmptyCell() re-links unplaced squares in O(1) without board cloning.'
+            },
+            'solved': {
+              kind: 'Terminal · Fixed Point', title: 'Solved', meta: 'bestCell == NONE · Verified', tone: 'emerald',
+              targetId: '10-end-to-end-architecture--puzzle-benchmarks', targetLabel: 'View Benchmarks ↓',
+              reason: 'findBestCell() returns NONE (emptyHead == NONE) while all bitmasks hold conflict-free, terminating recursion cleanly as true across all 6 built-in presets.'
+            }
+          };
+
+          var DOCS_EDGES = [
+            { id: 'e-lookup-units', from: 'lookup-tables', to: 'unit-lookups', type: 'h', tone: 'slate', title: 'Lookup Tables -> Unit Lookups', meta: 'Constructor · Coordinate Map', targetId: 'step-2-unit-lookups', targetLabel: 'Read Step 2 ↓', reason: 'Precomputed rowBoxBand and colBoxBand indices map every cell directly into 3N row, col, and rectangular box unit caches without runtime division.' },
+            { id: 'e-units-empty', from: 'unit-lookups', to: 'empty-list', type: 'h', tone: 'slate', title: 'Unit Lookups -> Live Empty-Cell List', meta: 'solve() · Init Frontier', targetId: 'step-3-live-empty-cell-list', targetLabel: 'Read Step 3 ↓', reason: 'After isValidBoard() validates initial clues, initEmptyCellList() chains blank squares into emptyPrev/emptyNext so starting clues stay unlinked forever.' },
+            { id: 'e-empty-masks', from: 'empty-list', to: 'candidate-masks', type: 'h', tone: 'slate', title: 'Live Empty-Cell List -> Candidate Masks', meta: 'solve() · markUsed()', targetId: 'step-4-candidate-masks', targetLabel: 'Read Step 4 ↓', reason: 'Registers given digits into rowUsed[], colUsed[], and boxUsed[] bitmasks so every node in emptyHead computes remaining options in 3 CPU instructions.' },
+            { id: 'e-masks-worklists', from: 'candidate-masks', to: 'primitive-worklists', type: 'v', tone: 'blue', title: 'Candidate Masks -> Primitive Worklists', meta: 'solveBoard(NONE) -> propagate()', targetId: 'step-5-primitive-worklists', targetLabel: 'Read Step 5 ↓', reason: 'Before any guessing, root solveBoard(NONE) enters propagate() and seeds all blanks and 3N units into frame-local IntDeque worklists.' },
+            { id: 'e-worklists-peers', from: 'primitive-worklists', to: 'filled-peer-skip', type: 'h', tone: 'blue', title: 'Primitive Worklists -> Filled-Peer Skipping', meta: 'Queue Seeding · Dirty Scope', targetId: 'step-6-filled-peer-skipping', targetLabel: 'Read Step 6 ↓', reason: 'Only empty peers touching changed cells can lose legal candidates; solved squares (board[r][c] != 0) exit enqueueCellIfNeeded() immediately.' },
+            { id: 'e-peers-dedup', from: 'filled-peer-skip', to: 'worklist-dedup', type: 'h', tone: 'blue', title: 'Filled-Peer Skipping -> Worklist Dedup', meta: 'Generation Check · No Duplicates', targetId: 'step-7-worklist-dedup', targetLabel: 'Read Step 7 ↓', reason: 'Intersecting row & box neighbors check pendingGeneration == currentGeneration to ensure O(1) duplicate suppression without clearing arrays.' },
+            { id: 'e-dedup-prop', from: 'worklist-dedup', to: 'worklist-prop', type: 'h', tone: 'blue', title: 'Worklist Dedup -> Worklist Propagation', meta: 'cellQueue ≠ ∅', targetId: 'step-8-worklist-propagation', targetLabel: 'Read Step 8 ↓', reason: 'Feeds unique impacted squares into cellQueue so O(1) single-bit Naked Single checks execute prior to full N-cell unit scans.' },
+            { id: 'e-prop-ripple', from: 'worklist-prop', to: 'filled-peer-skip', type: 'top-arch', tone: 'blue', pill: 'Naked Single', dashed: true, title: 'Worklist Propagation -> Filled-Peer Skipping', meta: 'isSingleBit(mask) == true', targetId: 'step-by-step-real-example--cascade-easy-classic-step-1--r5c5--5', targetLabel: 'Read Cascade ↓', reason: 'Why loop back? Placing a Naked Single logs to log, removes that bit from neighbors, and wakes touched peers so domino chains settle immediately.' },
+            { id: 'e-prop-skip', from: 'worklist-prop', to: 'complete-unit-skip', type: 'v', tone: 'green', pill: 'cellQueue = ∅', title: 'Worklist Propagation -> Complete-Unit Skip', meta: 'Queues · Unit Fallback', targetId: 'step-9-complete-unit-skip', targetLabel: 'Read Step 9 ↓', reason: 'Only after the greedy cellQueue inner loop drains completely does propagate() pop one queued unit for unit-wide checks.' },
+            { id: 'e-skip-hidden', from: 'complete-unit-skip', to: 'hidden-singles', type: 'h', tone: 'green', title: 'Complete-Unit Skip -> Hidden Singles', meta: 'unitUsed ≠ fullMask', targetId: 'step-10-hidden-singles', targetLabel: 'Read Step 10 ↓', reason: 'Already-full units returned early at Step 9; remaining uncompleted units enter single-pass seenOnce / seenTwice analysis.' },
+            { id: 'e-hidden-ripple', from: 'hidden-singles', to: 'filled-peer-skip', type: 'diag-up', tone: 'green', pill: 'Hidden Single', dashed: true, title: 'Hidden Singles -> Filled-Peer Skipping', meta: 'Placed · Re-seed Ripple', targetId: 'step-by-step-real-example-medium-step-3--r5c1--7-in-column-1', targetLabel: 'Read Example ↓', reason: 'Why loop back? Locking a Hidden Single constrains perpendicular rows/cols/boxes, queuing affected empty peers back into cellQueue.' },
+            { id: 'e-hidden-mrv', from: 'hidden-singles', to: 'mrv-selection', type: 'h', tone: 'amber', title: 'Hidden Singles -> MRV Selection', meta: 'Fixed Point · Queues Empty', targetId: 'step-11-mrv-selection', targetLabel: 'Read Step 11 ↓', reason: 'Both cellQueue and unitQueue drained cleanly without contradiction; propagate() returns true so findBestCell() selects the next search branch.' },
+            { id: 'e-mrv-branch', from: 'mrv-selection', to: 'filled-peer-skip', type: 'v-up', tone: 'amber', pill: 'Guess bit', title: 'MRV Selection -> Filled-Peer Skipping', meta: 'Guess Candidate & Recurse', targetId: 'step-11-mrv-selection', targetLabel: 'Read Step 11 ↓', reason: 'Selects the cell with minimum bit count, tries one legal candidate bit via place(), and calls solveBoard(encodeCell) to propagate only touched peers.' },
+            { id: 'e-mrv-solved', from: 'mrv-selection', to: 'solved', type: 'h', tone: 'emerald', title: 'MRV Selection -> Solved', meta: 'bestCell == NONE', targetId: '10-end-to-end-architecture--puzzle-benchmarks', targetLabel: 'View Benchmarks ↓', reason: 'emptyHead == NONE confirms every square on the board is filled conflict-free, returning true straight back out of solveBoard().' },
+            { id: 'e-prop-undo', from: 'worklist-prop', to: 'undo-log', type: 'left-rail', tone: 'red', pill: 'mask = 0', title: 'Worklist Propagation -> Undo Log', meta: 'Case A · Cell Contradiction', targetId: 'case-a--cell-contradiction-8--12-candidatemask--0', targetLabel: 'Read Case A ↓', reason: 'Blank square dropped to zero candidates (candidateMask == 0). Stops propagation immediately and rolls back forced frame placements.' },
+            { id: 'e-hidden-undo', from: 'hidden-singles', to: 'undo-log', type: 'v-down-right', tone: 'red', pill: 'Unit fail', title: 'Hidden Singles -> Undo Log', meta: 'Case B · Missing Digit', targetId: 'case-b--unit-missing-digit-contradiction-10--12-fullmask--seenonce--unitused--0', targetLabel: 'Read Case B ↓', reason: 'At least one unplaced digit has zero allowed empty cells left in this unit ((fullMask & ~seenOnce & ~unitUsed) != 0L). Aborts fast into Undo Log.' },
+            { id: 'e-undo-mrv', from: 'undo-log', to: 'mrv-selection', type: 'right-rail', tone: 'purple', pill: 'LIFO Unwind', dashed: true, title: 'Undo Log -> MRV Selection', meta: 'Return false · Retry Bit', targetId: 'step-12-undo-log', targetLabel: 'Read Step 12 ↓', reason: 'Reverts child frame placements in strict reverse LIFO order in O(1), returning false so caller MRV unplaces its failed guess and advances to the next candidate bit.' }
+          ];
+
+          var SHELL_DEFAULT = {
+            kind: 'Control Flow', title: 'Interactive 12-Step Execution Graph',
+            meta: 'Click any point or edge to scroll', tone: 'slate', targetId: '', targetLabel: '',
+            reason: 'Hover any optimization point or connecting arrow to see why it runs — or click any point or arrow to jump straight to its detailed explanation below.'
+          };
+
+          var shell = document.createElement('div');
+          shell.className = 'docs-flow-shell';
+          shell.id = 'docs-flow-shell';
+          shell.innerHTML =
+            '<div class="docs-flow-topbar">' +
+              '<div class="docs-flow-legend" aria-label="Execution phase color guide">' +
+                '<span class="docs-leg-item"><span class="docs-leg-dot phase-setup" aria-hidden="true"></span>Setup</span>' +
+                '<span class="docs-leg-item"><span class="docs-leg-dot phase-deduce" aria-hidden="true"></span>Propagate</span>' +
+                '<span class="docs-leg-item"><span class="docs-leg-dot phase-search" aria-hidden="true"></span>Branch</span>' +
+                '<span class="docs-leg-item"><span class="docs-leg-dot phase-undo" aria-hidden="true"></span>Fail &amp; Undo</span>' +
+                '<span class="docs-leg-item"><span class="docs-leg-dot phase-solved" aria-hidden="true"></span>Solved</span>' +
+              '</div>' +
+              '<span class="docs-flow-hint">Hover to inspect · Click any point or edge to scroll there</span>' +
+            '</div>' +
+            '<div class="docs-flow-mobile-hint">Swipe diagram horizontally · Tap any point or edge to jump there</div>' +
+            '<div class="docs-flow-scroll" id="docs-flow-scroll">' +
+              '<div class="docs-flow-stage" id="docs-flow-stage">' +
+                '<svg class="docs-flow-svg" id="docs-flow-svg" aria-label="Interactive solver execution flow diagram">' +
+                  '<defs>' +
+                    '<marker id="docs-arr-slate" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4f635b"/></marker>' +
+                    '<marker id="docs-arr-blue" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2563eb"/></marker>' +
+                    '<marker id="docs-arr-green" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#15803d"/></marker>' +
+                    '<marker id="docs-arr-amber" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#d97706"/></marker>' +
+                    '<marker id="docs-arr-red" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#dc2626"/></marker>' +
+                    '<marker id="docs-arr-purple" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7c3aed"/></marker>' +
+                    '<marker id="docs-arr-emerald" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#047857"/></marker>' +
+                  '</defs>' +
+                  '<g id="docs-flow-edges-layer"></g>' +
+                '</svg>' +
+                '<div class="docs-flow-grid">' +
+                  '<button type="button" class="docs-opt-node opt-phase-setup" data-flow-node="lookup-tables" style="--nr:1;--nc:1"><span class="docs-opt-node-num" aria-hidden="true">1</span><span class="docs-opt-node-label">Lookup Tables</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-setup" data-flow-node="unit-lookups" style="--nr:1;--nc:2"><span class="docs-opt-node-num" aria-hidden="true">2</span><span class="docs-opt-node-label">Unit Lookups</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-setup" data-flow-node="empty-list" style="--nr:1;--nc:3"><span class="docs-opt-node-num" aria-hidden="true">3</span><span class="docs-opt-node-label">Live Empty-Cell List</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-setup" data-flow-node="candidate-masks" style="--nr:1;--nc:4"><span class="docs-opt-node-num" aria-hidden="true">4</span><span class="docs-opt-node-label">Candidate Masks</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-deduce" data-flow-node="primitive-worklists" style="--nr:2;--nc:4"><span class="docs-opt-node-num" aria-hidden="true">5</span><span class="docs-opt-node-label">Primitive Worklists</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-deduce" data-flow-node="filled-peer-skip" style="--nr:2;--nc:3"><span class="docs-opt-node-num" aria-hidden="true">6</span><span class="docs-opt-node-label">Filled-Peer Skipping</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-deduce" data-flow-node="worklist-dedup" style="--nr:2;--nc:2"><span class="docs-opt-node-num" aria-hidden="true">7</span><span class="docs-opt-node-label">Worklist Dedup</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-deduce" data-flow-node="worklist-prop" style="--nr:2;--nc:1"><span class="docs-opt-node-num" aria-hidden="true">8</span><span class="docs-opt-node-label">Worklist Propagation</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-deduce" data-flow-node="complete-unit-skip" style="--nr:3;--nc:1"><span class="docs-opt-node-num" aria-hidden="true">9</span><span class="docs-opt-node-label">Complete-Unit Skip</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-deduce opt-accent-green" data-flow-node="hidden-singles" style="--nr:3;--nc:2"><span class="docs-opt-node-num" aria-hidden="true">10</span><span class="docs-opt-node-label">Hidden Singles</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-search" data-flow-node="mrv-selection" style="--nr:3;--nc:3"><span class="docs-opt-node-num" aria-hidden="true">11</span><span class="docs-opt-node-label">MRV Selection</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-solved" data-flow-node="solved" style="--nr:3;--nc:4"><span class="docs-opt-node-num" aria-hidden="true">&#10003;</span><span class="docs-opt-node-label">Solved</span></button>' +
+                  '<button type="button" class="docs-opt-node opt-phase-undo docs-opt-node-undo" data-flow-node="undo-log" style="--nr:4;--nc:2"><span class="docs-opt-node-num" aria-hidden="true">12</span><span class="docs-opt-node-label">Undo Log</span></button>' +
+                '</div>' +
+                '<div class="docs-flow-pills" id="docs-flow-pills"></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="docs-flow-inspector" id="docs-flow-inspector" aria-live="polite">' +
+              '<div class="docs-inspector-head">' +
+                '<span class="docs-inspector-kind" id="docs-inspector-kind">Control Flow</span>' +
+                '<strong class="docs-inspector-title" id="docs-inspector-title">Interactive 12-Step Execution Graph</strong>' +
+                '<div class="docs-inspector-actions">' +
+                  '<span class="docs-inspector-meta" id="docs-inspector-meta">Click any point or edge to scroll</span>' +
+                  '<button type="button" class="docs-inspector-jump" id="docs-inspector-jump" hidden>Jump to section</button>' +
+                '</div>' +
+              '</div>' +
+              '<p class="docs-inspector-body" id="docs-inspector-body"></p>' +
+            '</div>';
+
+          preContainer.parentNode.replaceChild(shell, preContainer);
+          docsFlowShell = shell;
+
+          var stage = document.getElementById('docs-flow-stage');
+          var edgesLayer = document.getElementById('docs-flow-edges-layer');
+          var pillsLayer = document.getElementById('docs-flow-pills');
+          var svg = document.getElementById('docs-flow-svg');
+          var inspBox = document.getElementById('docs-flow-inspector');
+          var inspKind = document.getElementById('docs-inspector-kind');
+          var inspTitle = document.getElementById('docs-inspector-title');
+          var inspMeta = document.getElementById('docs-inspector-meta');
+          var inspJump = document.getElementById('docs-inspector-jump');
+          var inspBody = document.getElementById('docs-inspector-body');
+
+          var pinned = null;
+          var activeItem = null;
+          var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+          var setInspector = function (info, isActive) {
+            if (!inspBox || !inspKind || !inspTitle || !inspMeta || !inspJump || !inspBody) return;
+            inspBox.className = 'docs-flow-inspector tone-' + (info.tone || 'slate') + (isActive ? ' is-active' : '');
+            inspKind.textContent = info.kind;
+            inspTitle.textContent = info.title;
+            inspMeta.textContent = info.meta;
+            inspBody.textContent = info.reason;
+            if (info.targetId) {
+              inspJump.hidden = false;
+              inspJump.textContent = info.targetLabel || 'Go to section ↓';
+              inspJump.dataset.targetId = info.targetId;
+            } else {
+              inspJump.hidden = true;
+              inspJump.removeAttribute('data-target-id');
+            }
+          };
+
+          var getItemData = function (sel) {
+            if (!sel) return null;
+            if (sel.type === 'node') return DOCS_NODES[sel.id] || null;
+            var e = DOCS_EDGES.find(function (edge) { return edge.id === sel.id; });
+            return e ? { kind: 'Edge · Decision', title: e.title, meta: e.meta, tone: e.tone, targetId: e.targetId, targetLabel: e.targetLabel, reason: e.reason } : null;
+          };
+
+          var applySelection = function (sel) {
+            activeItem = sel || pinned || null;
+            stage.querySelectorAll('[data-flow-node]').forEach(function (n) { n.classList.remove('is-active', 'is-endpoint'); });
+            stage.querySelectorAll('.docs-edge-group').forEach(function (g) { g.classList.remove('is-active', 'is-related'); });
+            stage.querySelectorAll('.docs-opt-edge-pill').forEach(function (p) { p.classList.remove('is-active', 'is-related'); });
+
+            if (!activeItem) {
+              stage.classList.remove('is-exploring');
+              setInspector(SHELL_DEFAULT, false);
+              return;
+            }
+            var data = getItemData(activeItem);
+            if (!data) return;
+            stage.classList.add('is-exploring');
+
+            if (activeItem.type === 'node') {
+              var nid = activeItem.id;
+              var nodeBtn = stage.querySelector('[data-flow-node="' + nid + '"]');
+              if (nodeBtn) nodeBtn.classList.add('is-active');
+              DOCS_EDGES.forEach(function (edge) {
+                if (edge.from === nid || edge.to === nid) {
+                  var g = stage.querySelector('.docs-edge-group[data-flow-edge="' + edge.id + '"]');
+                  var p = stage.querySelector('.docs-opt-edge-pill[data-flow-edge="' + edge.id + '"]');
+                  var other = stage.querySelector('[data-flow-node="' + (edge.from === nid ? edge.to : edge.from) + '"]');
+                  if (g) g.classList.add('is-related');
+                  if (p) p.classList.add('is-related');
+                  if (other) other.classList.add('is-endpoint');
+                }
+              });
+            } else {
+              var edgeObj = DOCS_EDGES.find(function (edge) { return edge.id === activeItem.id; });
+              if (edgeObj) {
+                var eg = stage.querySelector('.docs-edge-group[data-flow-edge="' + edgeObj.id + '"]');
+                var ep = stage.querySelector('.docs-opt-edge-pill[data-flow-edge="' + edgeObj.id + '"]');
+                var nf = stage.querySelector('[data-flow-node="' + edgeObj.from + '"]');
+                var nt = stage.querySelector('[data-flow-node="' + edgeObj.to + '"]');
+                if (eg) eg.classList.add('is-active');
+                if (ep) ep.classList.add('is-active');
+                if (nf) nf.classList.add('is-endpoint');
+                if (nt) nt.classList.add('is-endpoint');
+              }
+            }
+            setInspector(data, true);
+          };
+
+          var jumpToSection = function (targetId) {
+            if (!targetId) return;
+            var el = document.getElementById(targetId) || document.getElementById('how-the-solver-executes-12-step-architecture-flow');
+            if (!el) return;
+            var topY = el.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0) - 82;
+            window.scrollTo({ top: Math.max(0, topY), behavior: reduceMotion ? 'auto' : 'smooth' });
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, '', '#' + targetId);
+            }
+            el.classList.remove('docs-jump-flash');
+            void el.offsetWidth;
+            el.classList.add('docs-jump-flash');
+            if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+            try { el.focus({ preventScroll: true }); } catch (_) {}
+          };
+
+          var buildEdgeGeom = function (edge, boxes) {
+            var a = boxes[edge.from];
+            var b = boxes[edge.to];
+            if (!a || !b) return null;
+            var d = '', pillX = 0, pillY = 0, dotX = null, dotY = null;
+            if (edge.type === 'h') {
+              var ltr = b.cx > a.cx;
+              var sx = ltr ? a.right + 2 : a.left - 2;
+              var ex = ltr ? b.left - 4 : b.right + 4;
+              d = 'M ' + sx + ' ' + a.cy + ' L ' + ex + ' ' + a.cy;
+              dotX = (sx + ex) * 0.5;
+              dotY = a.cy;
+            } else if (edge.type === 'v') {
+              var vsx = a.cx, vsy = a.bottom + 2, vex = b.cx, vey = b.top - 4;
+              d = 'M ' + vsx + ' ' + vsy + ' L ' + vex + ' ' + vey;
+              pillX = (vsx + vex) * 0.5; pillY = (vsy + vey) * 0.5;
+              if (!edge.pill) { dotX = pillX; dotY = pillY; }
+            } else if (edge.type === 'v-up') {
+              var usx = a.left + a.w * 0.64, usy = a.top - 2, uex = b.left + b.w * 0.68, uey = b.bottom + 4;
+              var umidY = (usy + uey) * 0.5;
+              d = 'M ' + usx + ' ' + usy + ' C ' + usx + ' ' + (umidY + 6) + ', ' + uex + ' ' + (umidY - 6) + ', ' + uex + ' ' + uey;
+              pillX = (usx + uex) * 0.5; pillY = umidY;
+            } else if (edge.type === 'top-arch') {
+              var tsx = a.left + a.w * 0.55, tsy = a.top - 2, tex = b.left + b.w * 0.42, tey = b.top - 4;
+              var archY = Math.min(tsy, tey) - 34;
+              d = 'M ' + tsx + ' ' + tsy + ' C ' + tsx + ' ' + archY + ', ' + tex + ' ' + archY + ', ' + tex + ' ' + tey;
+              pillX = (tsx + tex) * 0.5; pillY = Math.min(tsy, tey) - 25.5;
+            } else if (edge.type === 'diag-up') {
+              var dsx = a.left + a.w * 0.74, dsy = a.top - 2, dex = b.left + b.w * 0.24, dey = b.bottom + 4;
+              var dmidY = (dsy + dey) * 0.5;
+              d = 'M ' + dsx + ' ' + dsy + ' C ' + dsx + ' ' + (dmidY - 2) + ', ' + dex + ' ' + (dmidY + 2) + ', ' + dex + ' ' + dey;
+              pillX = (dsx + dex) * 0.5; pillY = dmidY;
+            } else if (edge.type === 'left-rail') {
+              var lsx = a.left - 2, lsy = a.cy, rx = Math.max(10, a.left - 18), lex = b.left - 4, ley = b.cy, lr = 10;
+              d = 'M ' + lsx + ' ' + lsy + ' L ' + (rx + lr) + ' ' + lsy + ' Q ' + rx + ' ' + lsy + ', ' + rx + ' ' + (lsy + lr) + ' L ' + rx + ' ' + (ley - lr) + ' Q ' + rx + ' ' + ley + ', ' + (rx + lr) + ' ' + ley + ' L ' + lex + ' ' + ley;
+              pillX = a.cx; pillY = ley;
+            } else if (edge.type === 'v-down-right') {
+              var rsx = a.left + a.w * 0.54, rsy = a.bottom + 2, rex = b.left + b.w * 0.28, rey = b.top - 4;
+              var rmidY = (rsy + rey) * 0.5;
+              d = 'M ' + rsx + ' ' + rsy + ' C ' + rsx + ' ' + rmidY + ', ' + rex + ' ' + rmidY + ', ' + rex + ' ' + rey;
+              pillX = (rsx + rex) * 0.5; pillY = rmidY;
+            } else if (edge.type === 'right-rail') {
+              var rrsx = a.right + 2, rrsy = a.cy, rrx = Math.min(b.right - 14, Math.max(a.right + 26, b.cx + 22)), rrey = b.bottom + 4, rrr = 10;
+              d = 'M ' + rrsx + ' ' + rrsy + ' L ' + (rrx - rrr) + ' ' + rrsy + ' Q ' + rrx + ' ' + rrsy + ', ' + rrx + ' ' + (rrsy - rrr) + ' L ' + rrx + ' ' + rrey;
+              pillX = rrx; pillY = (b.bottom + a.top) * 0.5 + 2.5;
+            }
+            return { d: d, pillX: pillX, pillY: pillY, dotX: dotX, dotY: dotY };
+          };
+
+          renderDocsFlowGraph = function () {
+            var sRect = stage.getBoundingClientRect();
+            if (sRect.width < 100 || sRect.height < 60) return;
+            svg.setAttribute('viewBox', '0 0 ' + sRect.width + ' ' + sRect.height);
+            var boxes = {};
+            stage.querySelectorAll('[data-flow-node]').forEach(function (el) {
+              var nr = el.getBoundingClientRect();
+              boxes[el.dataset.flowNode] = {
+                left: nr.left - sRect.left, top: nr.top - sRect.top,
+                right: nr.right - sRect.left, bottom: nr.bottom - sRect.top,
+                w: nr.width, h: nr.height,
+                cx: nr.left - sRect.left + nr.width * 0.5, cy: nr.top - sRect.top + nr.height * 0.5
+              };
+            });
+
+            edgesLayer.textContent = '';
+            pillsLayer.textContent = '';
+            var SVG_NS = 'http://www.w3.org/2000/svg';
+            DOCS_EDGES.forEach(function (edge) {
+              var geom = buildEdgeGeom(edge, boxes);
+              if (!geom || !geom.d) return;
+              var g = document.createElementNS(SVG_NS, 'g');
+              g.setAttribute('class', 'docs-edge-group');
+              g.dataset.flowEdge = edge.id;
+              if (!edge.pill) {
+                g.setAttribute('tabindex', '0');
+                g.setAttribute('role', 'button');
+                g.setAttribute('aria-label', edge.title + ': ' + edge.targetLabel);
+              }
+              var vis = document.createElementNS(SVG_NS, 'path');
+              vis.setAttribute('d', geom.d);
+              vis.setAttribute('class', 'docs-edge-line tone-' + edge.tone + (edge.dashed ? ' is-dashed' : ''));
+              vis.setAttribute('marker-end', 'url(#docs-arr-' + edge.tone + ')');
+              g.appendChild(vis);
+              if (geom.dotX !== null && !edge.pill) {
+                var dot = document.createElementNS(SVG_NS, 'circle');
+                dot.setAttribute('cx', geom.dotX.toFixed(1));
+                dot.setAttribute('cy', geom.dotY.toFixed(1));
+                dot.setAttribute('r', '3.4');
+                dot.setAttribute('class', 'docs-edge-dot tone-' + edge.tone);
+                g.appendChild(dot);
+              }
+              var hit = document.createElementNS(SVG_NS, 'path');
+              hit.setAttribute('d', geom.d);
+              hit.setAttribute('class', 'docs-edge-hit');
+              g.appendChild(hit);
+              edgesLayer.appendChild(g);
+
+              if (edge.pill) {
+                var pill = document.createElement('button');
+                pill.type = 'button';
+                pill.className = 'docs-opt-edge-pill tone-' + edge.tone;
+                pill.dataset.flowEdge = edge.id;
+                pill.style.left = geom.pillX.toFixed(1) + 'px';
+                pill.style.top = geom.pillY.toFixed(1) + 'px';
+                pill.textContent = edge.pill;
+                pill.setAttribute('aria-label', edge.title + ' — click to read details');
+                pillsLayer.appendChild(pill);
+              }
+            });
+            if (activeItem) applySelection(activeItem);
+          };
+
+          var getTarget = function (el) {
+            var n = el.closest && el.closest('[data-flow-node]');
+            if (n) return { type: 'node', id: n.dataset.flowNode };
+            var e = el.closest && el.closest('[data-flow-edge]');
+            if (e) return { type: 'edge', id: e.dataset.flowEdge };
+            return null;
+          };
+
+          stage.addEventListener('pointerover', function (e) {
+            var item = getTarget(e.target);
+            if (item) applySelection(item);
+          });
+          stage.addEventListener('pointerleave', function () { applySelection(pinned); });
+          stage.addEventListener('focusin', function (e) {
+            var item = getTarget(e.target);
+            if (item) applySelection(item);
+          });
+          stage.addEventListener('focusout', function (e) {
+            if (!stage.contains(e.relatedTarget)) applySelection(pinned);
+          });
+
+          stage.addEventListener('click', function (e) {
+            var item = getTarget(e.target);
+            if (!item) return;
+            pinned = item;
+            applySelection(item);
+            var info = getItemData(item);
+            if (info && info.targetId) jumpToSection(info.targetId);
+          });
+
+          stage.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var item = getTarget(e.target);
+            if (!item) return;
+            if (e.target.tagName.toLowerCase() !== 'button') {
+              e.preventDefault();
+              pinned = item;
+              applySelection(item);
+              var info = getItemData(item);
+              if (info && info.targetId) jumpToSection(info.targetId);
+            }
+          });
+
+          if (inspJump) {
+            inspJump.addEventListener('click', function () {
+              var tid = inspJump.dataset.targetId;
+              if (tid) jumpToSection(tid);
+            });
+          }
+
+          setInspector(SHELL_DEFAULT, false);
+          requestAnimationFrame(renderDocsFlowGraph);
+          if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(function () { requestAnimationFrame(renderDocsFlowGraph); });
+          }
+        })();
+
+        // 3c. Wire quick "Go to Flow Graph" travel shortcuts from header, floating pill & in-article links
+        (function wireGraphTravel() {
+          var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var scrollToFlowGraph = function (e) {
+            var targetEl = document.getElementById('docs-flow-shell') || document.getElementById('how-the-solver-executes-12-step-architecture-flow');
+            if (!targetEl) return;
+            if (e) e.preventDefault();
+            var topY = targetEl.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0) - 82;
+            window.scrollTo({ top: Math.max(0, topY), behavior: reduceMotion ? 'auto' : 'smooth' });
+            if (docsFlowShell) {
+              docsFlowShell.classList.remove('is-graph-flash');
+              void docsFlowShell.offsetWidth;
+              docsFlowShell.classList.add('is-graph-flash');
+              setTimeout(function () { docsFlowShell && docsFlowShell.classList.remove('is-graph-flash'); }, 1500);
+            }
+          };
+
+          var navGraphLink = document.getElementById('docs-nav-graph-link');
+          if (navGraphLink) navGraphLink.addEventListener('click', scrollToFlowGraph);
+
+          var floatGraphBtn = document.getElementById('docs-graph-btn');
+          if (floatGraphBtn) floatGraphBtn.addEventListener('click', scrollToFlowGraph);
+
+          document.querySelectorAll('a[href="#how-the-solver-executes-12-step-architecture-flow"]').forEach(function (a) {
+            if (!a.closest('#docs-sidebar')) a.addEventListener('click', scrollToFlowGraph);
+          });
+        })();
+
+        // 4. Build Brief Sticky "On This Page" Outline TOC & ScrollSpy
         var tocList = document.getElementById('docs-toc-list');
         var sidebar = document.getElementById('docs-sidebar');
         var toggleBtn = document.getElementById('docs-toc-toggle');
-        var headings = Array.from(root.querySelectorAll('h2[id], h3[id]'));
+        var BRIEF_TOC_LABELS = {
+          'how-the-solver-executes-12-step-architecture-flow': '12-Step Flow Graph',
+          '1-start-here-deep-glossary--upfront-validation': '1. Glossary & Validation',
+          '2-phase-a-steps-14-setup-geometry--64-bit-candidate-masks': '2. Setup (Steps 1–4)',
+          '3-phase-b-steps-57-primitive-worklists-peer-pruning--dedup': '3. Worklists (Steps 5–7)',
+          '4-phase-c-step-8-worklist-propagation--naked-singles': '4. Naked Singles (Step 8)',
+          '5-phase-c-steps-910-complete-unit-skip--hidden-singles': '5. Hidden Singles (9–10)',
+          '6-phase-c-step-11-fixed-point-mrv-selection--branching': '6. MRV Branch (Step 11)',
+          '7-fail-fast-triggers-8--12--10--12-dual-contradiction-detection': '7. Contradictions',
+          '8-phase-d-step-12-recursive-backtracking--the-lifo-undo-log': '8. LIFO Undo (Step 12)',
+          '9-core-algorithmic-optimizations-complete-12-step-map': '9. Optimizations Map',
+          '10-end-to-end-architecture--puzzle-benchmarks': '10. Benchmarks',
+          '11-comparison-with-traditional-solving-methods': '11. Method Comparison',
+          '12-repository-authors': '12. Authors & Team'
+        };
+        var headings = Array.from(root.querySelectorAll('h2[id], h3[id]')).filter(function (h) {
+          return Object.prototype.hasOwnProperty.call(BRIEF_TOC_LABELS, h.id);
+        });
 
         if (tocList && headings.length) {
           var linkMap = [];
           headings.forEach(function (h) {
-            if (h.textContent.trim() === 'Table of Contents') return;
             var li = document.createElement('li');
-            li.className = 'docs-toc-item ' + (h.tagName === 'H3' ? 'is-h3' : 'is-h2');
+            li.className = 'docs-toc-item is-h2';
             var a = document.createElement('a');
             a.href = '#' + h.id;
-            a.textContent = h.textContent.replace(/\s+/g, ' ').trim();
+            a.textContent = BRIEF_TOC_LABELS[h.id];
             a.addEventListener('click', function () {
               if (sidebar && sidebar.classList.contains('is-open')) {
                 sidebar.classList.remove('is-open');
@@ -406,6 +900,13 @@
             var topBtn = document.getElementById('docs-top-btn');
             if (topBtn) topBtn.classList.toggle('is-visible', scrollTop > 420);
 
+            var graphBtn = document.getElementById('docs-graph-btn');
+            if (graphBtn && docsFlowShell) {
+              var gRect = docsFlowShell.getBoundingClientRect();
+              var offScreen = gRect.bottom < 84 || gRect.top > window.innerHeight - 60;
+              graphBtn.classList.toggle('is-visible', offScreen);
+            }
+
             var active = linkMap[0];
             for (var i = 0; i < linkMap.length; i++) {
               if (linkMap[i].heading.getBoundingClientRect().top <= 130) {
@@ -420,7 +921,10 @@
           };
 
           window.addEventListener('scroll', updateScrollUI, { passive: true });
-          window.addEventListener('resize', updateScrollUI, { passive: true });
+          window.addEventListener('resize', function () {
+            updateScrollUI();
+            requestAnimationFrame(renderDocsFlowGraph);
+          }, { passive: true });
           updateScrollUI();
         }
 

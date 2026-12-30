@@ -11,7 +11,7 @@ Designed to be walked through live or studied independently — every concept be
 
 ### Choose Your Reading Path
 
-- **First time here?** Start with the [12-Step Execution Flow Overview](#how-the-solver-executes-12-step-architecture-flow) and [Section 1: Plain-English Basics](#1-start-here-basic-terms-explained-simply) — every concept starts from human paper intuition before showing code.
+- **First time here?** Start with the [12-Step Execution Flow Overview](#how-the-solver-executes-12-step-architecture-flow) and [Section 1: Deep Glossary & Upfront Validation](#1-start-here-deep-glossary--upfront-validation) — every concept starts from human paper intuition before showing code.
 - **Exploring live?** Keep [Visual Shortcuts & Memory Stack Symbols](#visual-shortcuts-controls--shorthand-notations) open alongside the [Interactive Visualizer](https://shivmore8215.github.io/CopyrightWork-Sudoku-Showcase/SudokuVisualizer).
 - **Reviewing architecture & benchmarks?** Follow Phases A–D straight through [Section 9: All 12 Core Algorithmic Optimizations](#9-core-algorithmic-optimizations-complete-12-step-map) and [Section 11: Comparison with Traditional Methods](#11-comparison-with-traditional-solving-methods).
 
@@ -62,7 +62,7 @@ _(Tip: Click or press `Enter`/`Space` on any guess frame inside the **Call stack
 
 ### How the Solver Executes: 12-Step Architecture Flow
 
-Everything below follows the exact **4-phase, 12-step control flow** shown interactively inside **`How It Works & Research Architecture`** in [SudokuVisualizer](SudokuVisualizer):
+Everything below follows the exact **4-phase, 12-step runtime execution graph** from **`How It Works & Research Architecture`** in [SudokuVisualizer](SudokuVisualizer). On the docs site, hover any node or connecting arrow to inspect **why** it runs, and **click any node or edge to jump straight to its deep-dive section below**:
 
 ```text
   PHASE A — Setup & State Representation (Constructor + solve())
@@ -92,20 +92,42 @@ Everything below follows the exact **4-phase, 12-step control flow** shown inter
   └────────────────────── LIFO Unwind & Retry next bit ──────┘
 ```
 
-| Phase        | Step & Name                   | Human Brain Counterpart                           | Why This Step / Decision Exists                                                      | Covered In |
-| :----------- | :---------------------------- | :------------------------------------------------ | :----------------------------------------------------------------------------------- | :--------- |
-| **Phase A**  | **1. Lookup Tables**          | Instantly knowing which row/col/box a cell is in  | Precomputes `rowBoxBand`/`colBoxBand` & unit tables once to eliminate `/` and `%`    | Section 2  |
-| **Phase A**  | **2. Unit Lookups**           | Seeing a cell's 20 neighbors automatically      | Caches all `3N` unit coordinates upfront so deduction loops allocate zero objects    | Section 2  |
-| **Phase A**  | **3. Live Empty-Cell List**   | Skipping already-filled printed clues             | Threads only blanks into `emptyPrev[]`/`emptyNext[]` for `O(1)` removal & restore   | Section 2  |
-| **Phase A**  | **4. Candidate Masks**        | Crossing out seen digits across row, col, & box   | Tracks `rowUsed`/`colUsed`/`boxUsed` in 64-bit longs (`candidateMask` in 3 CPU ops)  | Section 2  |
-| **Phase B**  | **5. Primitive Worklists**    | Keeping a mental to-do list of impacted squares   | Primitive `IntDeque` rings (`cellQueue`, `unitQueue`) drive iterative ripples        | Section 3  |
-| **Phase B**  | **6. Filled-Peer Skipping**   | Checking only still-empty neighbors when you write | Skips peers where `board[idx] != 0` immediately before queueing work                | Section 3  |
-| **Phase B**  | **7. Worklist Dedup**         | Not re-checking the same neighbor twice           | Generation stamps (`currentGeneration++`) deduplicate in `O(1)` without clearing     | Section 3  |
-| **Phase C**  | **8. Worklist Propagation**   | Filling every **Lone Survivor** (Naked Single)    | Drains `cellQueue` first (`isSingleBit`), ripples peers (`8 → 6`), halts on `0` bits | Section 4  |
-| **Phase C**  | **9. Complete-Unit Skip**     | Ignoring already-completed rows, cols, & boxes    | Exits `unitUsed == fullMask` units in one bit comparison before sweeping             | Section 5  |
-| **Phase C**  | **10. Hidden Singles**        | Asking *"Where can digit 7 still go in this box?"*| Single-pass `seenOnce`/`seenTwice` detects sole digit homes & loops peers (`10 → 6`) | Section 5  |
-| **Phase C**  | **11. MRV Selection**         | Picking a **50/50 split** when pure scanning pauses | Picks tightest empty cell (`findBestCell`); terminates as **Solved** when none remain | Section 6  |
-| **Phase D**  | **12. Undo Log**              | Spotting a clash & erasing back to the last guess | Fail-fast contradictions unwind forced moves in reverse **LIFO** order cleanly       | Sections 7–8 |
+| Phase       | Step & Name                   | Human Brain Counterpart                            | Why This Step Exists (`SudokuSolverOptimized.java`)                                    | Deep-Dive Link                                           |
+| :---------- | :---------------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| **Phase A** | **1. Lookup Tables**          | Instantly knowing which row/col/box a cell is in   | Precomputes 6 index tables once in constructor to eliminate `/` and `%` inside loops   | [Step 1](#step-1-lookup-tables) |
+| **Phase A** | **2. Unit Lookups**           | Seeing a cell's 20 intersecting neighbors          | Precomputes `unitCellsCache[3][N][N][2]` once so searches allocate zero arrays         | [Step 2](#step-2-unit-lookups) |
+| **Phase A** | **3. Live Empty-Cell List**   | Skipping printed clues permanently                 | Chains only blank cells (`emptyPrev[]`/`emptyNext[]`) for `O(1)` removal & restoration | [Step 3](#step-3-live-empty-cell-list) |
+| **Phase A** | **4. Candidate Masks**        | Crossing out seen digits across row, col, & box    | Packs availability into `long[]` masks (`rowUsed`/`colUsed`/`boxUsed`) up to `N ≤ 64`  | [Step 4](#step-4-candidate-masks) |
+| **Phase B** | **5. Primitive Worklists**    | Keeping a live mental to-do list of impacted work  | Frame-local `IntDeque` rings (`cellQueue`, `unitQueue`) avoid boxing & GC pauses       | [Step 5](#step-5-primitive-worklists) |
+| **Phase B** | **6. Filled-Peer Skipping**   | Checking only still-empty neighbors when writing   | `enqueueCellIfNeeded()` discards `board[r][c] != 0` immediately                        | [Step 6](#step-6-filled-peer-skipping) |
+| **Phase B** | **7. Worklist Dedup**         | Avoiding re-checking the same neighbor twice       | Generation stamps (`currentGeneration++`) prevent duplicate queueing in `O(1)`         | [Step 7](#step-7-worklist-dedup) |
+| **Phase C** | **8. Worklist Propagation**   | Filling every **Lone Survivor** (Naked Single)     | Drains `cellQueue` first (`isSingleBit`), cascades peers (`8→6`), or halts (`8→12`)    | [Step 8](#step-8-worklist-propagation) |
+| **Phase C** | **9. Complete-Unit Skip**     | Ignoring already-completed rows, cols, & boxes     | `unitUsed == fullMask` bypasses solved units in one bit comparison                     | [Step 9](#step-9-complete-unit-skip) |
+| **Phase C** | **10. Hidden Singles**        | Asking *"Where can digit 7 still go in this box?"* | Single-pass `seenOnce`/`seenTwice` isolates sole homes (`10→6`) & catches unit fails   | [Step 10](#step-10-hidden-singles) |
+| **Phase C** | **11. MRV Selection**         | Picking a **50/50 split** when pure scanning stalls| Walks `emptyHead` (`findBestCell()`); exits **Solved** on `NONE` or recurses (`11→6`)  | [Step 11](#step-11-mrv-selection) |
+| **Phase D** | **12. Undo Log**              | Spotting a clash & erasing back to the last guess  | Unwinds forced moves in reverse **LIFO** order in `O(1)` per cell (`12→11`)            | [Step 12](#step-12-undo-log) |
+
+#### Control-Flow Edge Transitions (Why Every Decision Is Made)
+
+| Edge Transition     | Trigger / Condition                 | Why This Decision Happens                                                                               | Jump To                                                                                    |
+| :------------------ | :---------------------------------- | :------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------- |
+| **`1 → 2`**         | Constructor · Coordinate Map        | Band tables let `computeUnitCells()` index rows, cols & rectangular `R×C` boxes without runtime math     | [Step 2](#step-2-unit-lookups)                                                           |
+| **`2 → 3`**         | `solve()` · Init Frontier           | `isValidBoard()` rejects invalid/duplicate boards; `initEmptyCellList()` threads remaining blanks       | [Step 3](#step-3-live-empty-cell-list)                                                   |
+| **`3 → 4`**         | `solve()` · `markUsed()`            | Initial clues populate `rowUsed`/`colUsed`/`boxUsed` so every node in `emptyHead` knows legal digits    | [Step 4](#step-4-candidate-masks)                                                        |
+| **`4 → 5`**         | `solveBoard(NONE)` → `propagate()`  | Enters propagation before any guessing, seeding all blanks & `3N` units into primitive `IntDeque`s      | [Step 5](#step-5-primitive-worklists)                                                    |
+| **`5 → 6`**         | Queue Seeding · Dirty Scope         | Only empty peers of newly changed squares can lose candidates; solved squares stay untouched            | [Step 6](#step-6-filled-peer-skipping)                                                   |
+| **`6 → 7`**         | Generation Check                    | Intersecting row & box peers would enqueue twice; stamping `currentGeneration` admits each at most once | [Step 7](#step-7-worklist-dedup)                                                         |
+| **`7 → 8`**         | `cellQueue ≠ ∅`                     | Unique candidate cells drain through cheap `O(1)` `candidateMask` checks ahead of `N`-cell unit sweeps  | [Step 8](#step-8-worklist-propagation)                                                   |
+| **`8 → 6`**         | `isSingleBit(mask) == true`         | Placing a Naked Single logs to `IntArrayList` and feeds newly constrained empty neighbors back to queue | [Step 8 Cascade](#step-by-step-real-example--cascade-easy-classic-step-1--r5c5--5)         |
+| **`8 → 9`**         | `cellQueue = ∅, unitQueue ≠ ∅`      | Unit sweeps run only after all cheaper cell-level Naked Single waves have settled                       | [Step 9](#step-9-complete-unit-skip)                                                     |
+| **`9 → 10`**        | `unitUsed ≠ fullMask`               | Only incomplete units can yield missing digits via `seenOnce`/`seenTwice` sweeps                        | [Step 10](#step-10-hidden-singles)                                                       |
+| **`10 → 6`**        | Hidden Single Placed                | Locking a Hidden Single tightens its perpendicular units, re-waking peers so new Naked Singles fire     | [Step 10 Real Example](#step-by-step-real-example-medium-step-3--r5c1--7-in-column-1)      |
+| **`10 → 11`**       | Fixed Point (`queues empty`)        | Both queues emptied without contradiction; deterministic singles exhausted, triggering MRV branching    | [Step 11](#step-11-mrv-selection)                                                        |
+| **`11 → 6`**        | `minCount >= 2` · Recurse           | Places tightest candidate digit & recurses into `solveBoard(placedCode)` to test its ripple effect     | [Step 11](#step-11-mrv-selection)                                                        |
+| **`11 → Solved`**   | `bestCellCode == NONE`              | Empty list exhausted cleanly without conflict; returns `true` immediately up the call stack            | [Section 10 Benchmarks](#10-end-to-end-architecture--puzzle-benchmarks)                    |
+| **`8 → 12`**        | `mask == 0` (Cell Contradiction)    | Blank square hit `0` legal bits; stops dead-end deduction at once and unwinds frame slice               | [Case A: Cell Contradiction](#case-a--cell-contradiction-8--12-candidatemask--0)           |
+| **`10 → 12`**       | Unit Missing-Digit Contradiction    | Unplaced digit vanished from every cell in unit; stops immediately for LIFO Undo rollback               | [Case B: Unit Contradiction](#case-b--unit-missing-digit-contradiction-10--12-fullmask--seenonce--unitused--0) |
+| **`12 → 11`**       | `undo(board, log)` -> `return false`| Restores frame placements in reverse LIFO order (`O(1)` links) so parent MRV retries next candidate     | [Step 12](#step-12-undo-log)                                                             |
 
 ---
 
@@ -114,14 +136,23 @@ Everything below follows the exact **4-phase, 12-step control flow** shown inter
 - [Visual Shortcuts & Memory Stack Symbols](#visual-shortcuts-controls--shorthand-notations)
 - [How the Solver Executes: 12-Step Architecture Flow](#how-the-solver-executes-12-step-architecture-flow)
 
-1. [Start Here: Basic Terms Explained Simply](#1-start-here-basic-terms-explained-simply)
-2. [Phase A (Steps 1–4): Lookup Tables, Live Empty List & 64-Bit Candidate Masks](#2-phase-a-steps-14-lookup-tables-live-empty-list--64-bit-candidate-masks)
-3. [Phase B (Steps 5–7): Primitive Worklists, Filled-Peer Skipping & Dedup](#3-phase-b-steps-57-primitive-worklists-filled-peer-skipping--dedup)
-4. [Phase C (Step 8): Worklist Propagation — Naked Singles](#4-phase-c-step-8-worklist-propagation--naked-singles)
-5. [Phase C (Steps 9–10): Complete-Unit Skip & Hidden Singles](#5-phase-c-steps-910-complete-unit-skip--hidden-singles)
-6. [Phase C (Step 11): Fixed Point, MRV Selection & Branching](#6-phase-c-step-11-fixed-point-mrv-selection--branching)
+1. [Start Here: Deep Glossary & Upfront Validation](#1-start-here-deep-glossary--upfront-validation)
+2. [Phase A (`Steps 1–4`): Setup, Geometry & 64-Bit Candidate Masks](#2-phase-a-steps-14-setup-geometry--64-bit-candidate-masks)
+   - [Step 1: Lookup Tables](#step-1-lookup-tables)
+   - [Step 2: Unit Lookups](#step-2-unit-lookups)
+   - [Step 3: Live Empty-Cell List](#step-3-live-empty-cell-list)
+   - [Step 4: Candidate Masks](#step-4-candidate-masks)
+3. [Phase B (`Steps 5–7`): Primitive Worklists, Peer Pruning & Dedup](#3-phase-b-steps-57-primitive-worklists-peer-pruning--dedup)
+   - [Step 5: Primitive Worklists](#step-5-primitive-worklists)
+   - [Step 6: Filled-Peer Skipping](#step-6-filled-peer-skipping)
+   - [Step 7: Worklist Dedup](#step-7-worklist-dedup)
+4. [Phase C (`Step 8`): Worklist Propagation — Naked Singles](#4-phase-c-step-8-worklist-propagation--naked-singles)
+5. [Phase C (`Steps 9–10`): Complete-Unit Skip & Hidden Singles](#5-phase-c-steps-910-complete-unit-skip--hidden-singles)
+   - [Step 9: Complete-Unit Skip](#step-9-complete-unit-skip)
+   - [Step 10: Hidden Singles](#step-10-hidden-singles)
+6. [Phase C (`Step 11`): Fixed Point, MRV Selection & Branching](#6-phase-c-step-11-fixed-point-mrv-selection--branching)
 7. [Fail-Fast Triggers (`8 → 12` & `10 → 12`): Dual Contradiction Detection](#7-fail-fast-triggers-8--12--10--12-dual-contradiction-detection)
-8. [Phase D (Step 12): Recursive Backtracking & the LIFO Undo Log](#8-phase-d-step-12-recursive-backtracking--the-lifo-undo-log)
+8. [Phase D (`Step 12`): Recursive Backtracking & the LIFO Undo Log](#8-phase-d-step-12-recursive-backtracking--the-lifo-undo-log)
 9. [Core Algorithmic Optimizations (Complete 12-Step Map)](#9-core-algorithmic-optimizations-complete-12-step-map)
 10. [End-to-End Architecture & Puzzle Benchmarks](#10-end-to-end-architecture--puzzle-benchmarks)
 11. [Comparison with Traditional Solving Methods](#11-comparison-with-traditional-solving-methods)
@@ -137,296 +168,440 @@ Everything below follows the exact **4-phase, 12-step control flow** shown inter
 
 ---
 
-## 1. Start Here: Basic Terms Explained Simply
+## 1. Start Here: Deep Glossary & Upfront Validation
 
-Before looking at solving algorithms, let's make sure every single term is crystal clear — even for someone who has never written a Sudoku solver before.
+Before tracing Steps `1 → 12`, make sure every domain concept, data-structure term, and integer encoding inside [SudokuSolverOptimized.java](SudokuSolverOptimized.java) is crystal clear.
 
 ![Board Anatomy: Cells, Coordinates, Units & 20 Peers](assets/images/01-board-anatomy-and-peers.png)
 
 _How to read this diagram: Center focus sits on `R5C5` — highlighting its 3 intersecting units (Row 5, Column 5, and Box 5) and all 20 directly constrained peer squares._
 
-### Plain-English Glossary
+### Deep Term-by-Term Architecture Glossary
 
-| Term                          | What It Means (No Jargon)                                                                                                                                                    | In Our Code                                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **Cell**                      | One single square on the Sudoku board (81 squares in a standard 9×9 puzzle).                                                                                                 | Encoded as `code = row * n + col` (0 to 80).                                             |
-| **Coordinate (`R5C5`)**       | A human-friendly address: **R**ow 5, **C**olumn 5 (1-based for humans; 0-based `row=4, col=4` in code).                                                                      | `cellRowTable[code]`, `cellColTable[code]`                                               |
-| **Given (Clue)**              | A starting digit provided by the puzzle that cannot be changed.                                                                                                              | Marked immediately via `markUsed(...)` and skipped in the empty list.                    |
-| **Empty Cell**                | A blank square (`0` or `.`) that the solver needs to fill.                                                                                                                   | Linked in `emptyPrev[]` / `emptyNext[]` doubly linked list.                              |
-| **Unit (House)**              | Any group of `N` cells that must contain digits `1` through `N` exactly once. A 9×9 board has **27 units**: 9 Rows, 9 Columns, and 9 Boxes (3×3 sub-grids).                  | `UNIT_ROW = 0`, `UNIT_COL = 1`, `UNIT_BOX = 2`                                           |
-| **Peer**                      | Any cell that shares at least one unit (Row, Column, or Box) with a target cell. Every cell has **20 peers**: 8 in its row + 8 in its column + 4 remaining cells in its box. | Enqueued by `enqueuePeers(row, col, ...)`                                                |
-| **Candidate (Pencil Mark)**   | A digit that is still legally allowed in an empty cell because none of that cell's 20 peers have used it yet.                                                                | Returned by `candidateMask(row, col)`                                                    |
-| **Constraint Propagation**    | Automatically filling forced cells whenever earlier placements narrow down the remaining choices — like knocking over dominoes, **with zero guessing**.                      | `propagate(...)`                                                                         |
-| **Fixed Point**               | The moment propagation stops finding any new forced moves (`cellQueue` and `unitQueue` are both empty).                                                                      | Loop exit of <code>while (!cellQueue.isEmpty() &#124;&#124; !unitQueue.isEmpty())</code> |
-| **Heuristic**                 | A smart rule of thumb for making a choice when logic alone isn't enough.                                                                                                     | `findBestCell()` using MRV                                                               |
-| **Contradiction**             | Proof that the current board state is impossible (either a cell has 0 legal digits left, or a unit has nowhere left to place a needed digit).                                | Returns `false` immediately from `propagate()`                                           |
-| **Backtracking**              | Rewinding a wrong guess back to the last decision point and trying the next option instead.                                                                                  | `unplace(...)` + `undo(board, log)`                                                      |
-| **Call Stack & Depth**        | The chain of active guesses currently being tested. **Depth 0** = pure logic (0 guesses). **Depth 1** = 1 active guess, **Depth 2** = a guess inside a guess, and so on.     | `guessStack` in `SudokuVisualizer.html`                                                  |
-| **LIFO (Last-In, First-Out)** | Undoing changes in the **exact reverse order** they were made (just like taking plates off the top of a stack).                                                              | Reverse loop in `undo(board, log)`                                                       |
-| **O(1) vs O(N²)**             | **O(1)** means "constant time — always takes the same few steps regardless of board size." **O(N²)** means "must scan the whole `N × N` board (e.g. all 81 cells)."          | Bitmasks & linked lists replace O(N²) scans with O(1) ops                                |
+#### A. Board, Coordinate & Generic `R×C` Sub-Grid Terms
 
-### Upfront Validation (`isValidBoard` & `findConflicts`)
+| Term                     | Exact Definition & Purpose                                                                                                                                         | Formula / Field in Code                                                   |
+| :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| **Cell & `code`**        | One single square on an `N × N` Sudoku board (`81` squares on `9×9`). Packed into one non-negative integer so queues and linked lists store `int` primitives, never `int[]` tuples. | `encodeCell(row, col) = row * n + col` (`0` to `n*n - 1`)                 |
+| **`boxRows` × `boxCols`**| Height and width of each sub-grid box. Not restricted to square boxes (`3×3`): supports rectangular boards like `2×3` (`6×6`), `3×4` (`12×12`), or `4×4` (`16×16`).  | `n = boxRows * boxCols` (`n <= 64`)                                       |
+| **`boxesAcross`**        | Number of box columns spanning left-to-right across the grid (for `6×6` with `2×3` boxes, `boxesAcross = 6 / 3 = 2`; for `9×9`, `9 / 3 = 3`).                      | `boxesAcross = n / boxCols`                                               |
+| **`boxIndex(r, c)`**     | Maps `(row, col)` to its sequential `0 .. n-1` box ID in row-major order across the box bands cleanly using precomputed arrays.                                      | `rowBoxBand[row] * boxesAcross + colBoxBand[col]`                         |
+| **Coordinate (`R#C#`)**  | Human 1-based address (**R**ow `#`, **C**olumn `#`), e.g. `R5C5`. Code uses 0-based `row = 4, col = 4`.                                                           | `cellRowTable[code]`, `cellColTable[code]`                                |
+| **Given (Clue) vs Blank**| Starting fixed digits (`!= 0`) vs unsolved positions (`0`). Given cells stay permanently out of `emptyHead` and are marked upfront via `markUsed()`.                  | Tested via `board[row][col] != 0`                                         |
+| **Unit (`unitCode`)**    | Any group of `N` cells requiring digits `1..N` once (`3N` total units: `N` rows + `N` columns + `N` boxes; `27` on `9×9`). Packed into `0 .. 3n - 1`.             | `encodeUnit(t, idx) = t * n + idx`; `UNIT_ROW=0, UNIT_COL=1, UNIT_BOX=2` |
+| **Peer**                 | Any square sharing a Row, Column, or Box with cell `(r, c)`. Every square on an `N×N` board has `(N-1) + (N-1) + (boxRows-1)(boxCols-1)` = `3N - boxRows - boxCols` distinct peers (`20` on `9×9`). | Visited in `enqueuePeers(row, col, ...)`                                  |
 
-Before solving begins, the solver checks two things:
+#### B. Bitmask, Queue & Memory Terms
 
-1. **Dimensions**: The board must be `N × N` where `N = boxRows * boxCols` and `N <= 64` (so any sub-grid like `2×2`, `2×3`, `3×3`, `4×4`, up to `8×8` works in `SudokuSolverOptimized`).
-2. **No Duplicate Clues**: No row, column, or box may already contain the same digit twice. For instance, the built-in **Invalid Test** puzzle puts two `5`s in Row 1 (`R1C1 = 5` and `R1C2 = 5`). `isValidBoard()` catches this immediately in a single pass and rejects the board before running any search.
+| Term                              | Exact Definition & Deep Purpose                                                                                                                                                 | Formula / Mechanism in Code                                               |
+| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------ |
+| **Bit (`1L << (v - 1)`)**         | Maps digit `v ∈ [1, N]` to bit index `v - 1` inside a signed 64-bit Java `long` (or JS `BigInt`). Zero array allocation per set operation.                                         | `bit = 1L << (value - 1)`                                                 |
+| **`fullMask`**                    | A mask whose lowest `N` bits are all `1` (all legal digits `1..N`). When `n == 64`, `1L << 64` wraps in Java (`64 % 64 = 0`), so the constructor sets `-1L` (all 64 bits `1`) explicitly! | `(n == 64) ? -1L : (1L << n) - 1L`                                        |
+| **`rowUsed`/`colUsed`/`boxUsed`** | Three `long[n]` arrays tracking which digits already occupy each Row, Column, and Box. Set with `&#124;= bit` (`place`/`markUsed`), cleared with `&= ~bit` (`unplace`).               | Computed in `candidateMask()` & `unitUsedMask()`                          |
+| **`candidateMask(r, c)`**         | Computes all legal digits remaining at `(r, c)` in 3 CPU instructions by combining used masks across its 3 units (`&#124;`), inverting (`~`), and masking to `fullMask`.               | `fullMask & ~(rowUsed[row] &#124; colUsed[col] &#124; boxUsed[boxIndex(r, c)])`   |
+| **`isSingleBit(mask)`**           | O(1) power-of-two test returning `true` iff **exactly one** candidate bit is `1` (a Naked Single). `Long.numberOfTrailingZeros(mask) + 1` extracts that digit directly.        | `mask != 0L && (mask & (mask - 1)) == 0L`                                 |
+| **Sentinel `NONE = -1`**          | Reserved invalid code marking empty linked-list ends (`emptyHead == -1`) and signaling full-board root initialization (`solveBoard(board, NONE)`).                               | `private static final int NONE = -1;`                                     |
+| **Live Empty Doubly Linked List** | Four primitives (`emptyHead`, `emptyTail`, `emptyPrev[]`, `emptyNext[]`) chaining only blank squares so MRV never walks solved clues and unlinks/restores in `O(1)`.              | `initEmptyCellList()`, `removeEmptyCell()`, `restoreEmptyCell()`          |
+| **`IntDeque` & `IntArrayList`**   | Custom primitive array structures backing `cellQueue`, `unitQueue`, and per-frame `log`, storing raw `int` codes without `Integer` object boxing.                               | Inner classes `IntDeque` (circular ring) & `IntArrayList`                 |
+| **`currentGeneration`**           | Monotonic counter (`long`) incremented at the start of every `propagate()` call. Compares `cellPendingGeneration[code]` / `unitPendingGeneration[code]` to deduplicate queues without clearing arrays. | Cleared to `0L` upon `poll()`, stamped `currentGeneration` on add         |
+| **`unitCellMaskScratch[i]`**      | Preallocated `long[n]` scratch buffer capturing cell masks during pass 1 of `checkHiddenSingles()` so pass 2 places discovered Hidden Singles without recomputing `candidateMask()`. | Single shared `long[n]` reused across every call                          |
+| **`seenOnce` & `seenTwice`**      | Pair of bitmasks accumulated across a unit's blank cells: `seenOnce` marks digits appearing `>= 1` time; `seenTwice` catches collisions (`>= 2`); `seenOnce & ~seenTwice` extracts digits with a sole home. | Computed in `checkHiddenSingles()`                                        |
+| **Fixed Point & Contradiction**   | **Fixed Point** = both worklists empty without conflict (`propagate()` returns `true`). **Contradiction** = a blank square hit `mask == 0` OR a unit's missing digit fits zero cells (`propagate()` returns `false`). | Triggers MRV branch (`Fixed Point`) or LIFO `undo()` (`Contradiction`)    |
+| **LIFO & Backtracking**           | **Last-In, First-Out**: walking `IntArrayList log` backwards (`log.size()-1` down to `0`) clears placements in exact reverse chronological order before caller unplaces its failed guess. | `undo(board, log)` + `unplace(row, col, value)`                           |
+
+### Upfront Validation (`isValidBoard` — Before Step 1 Executes)
+
+Before allocating bitmask state or touching `emptyHead`, `solve(board)` invokes `isValidBoard(board)` in a single `O(N²)` pass (`SudokuSolverOptimized.java:620–652`):
+
+1. **Structural Dimension Check:** Confirms `board != null`, `board.length == n`, and every row satisfies `board[row] != null && board[row].length == n` (rejects jagged or null inputs safely).
+2. **Range Check:** Rejects any entry `< 0` or `> n`.
+3. **One-Pass Bitwise Duplicate Detection:** Maintains scratch masks `rowSeen[n]`, `colSeen[n]`, and `boxSeen[n]`. For every non-zero clue, it sets `bit = 1L << (value - 1)` and checks `(rowSeen[row] & bit) != 0 || (colSeen[col] & bit) != 0 || (boxSeen[box] & bit) != 0`. For instance, the built-in **Invalid Test** puts two `5`s in Row 1 (`R1C1 = 5`, `R1C2 = 5`) — caught immediately before any search allocation occurs.
 
 ---
 
-## 2. Phase A (Steps 1–4): Lookup Tables, Live Empty List & 64-Bit Candidate Masks
+## 2. Phase A (`Steps 1–4`): Setup, Geometry & 64-Bit Candidate Masks
 
-Once upfront validation succeeds, the solver prepares the board in **four sequential setup steps** before any deduction begins.
+Once constructor validation passes (`boxRows > 0`, `boxCols > 0`, `boxRows * boxCols <= 64`) and `solve(board)` validates clues, Phase A executes **Steps 1 → 4** in strict order.
 
-### Steps 1 → 3: Eliminating Runtime Math, Heap Allocation & Clue Scans
+### Step 1: Lookup Tables
 
-1. **Step 1 — Lookup Tables** _(Constructor · O(1) Geometry)_:
-   Computing `r / boxRows` and `c / boxCols` inside tight inner propagation loops adds integer division overhead across up to `N²` squares. The constructor precomputes `rowBoxBand`, `colBoxBand`, `cellRowTable`, `cellColTable`, `unitTypeTable`, and `unitIndexTable` once so every coordinate conversion takes a single `O(1)` array read for any `R×C` board.
-2. **Step 2 — Unit Lookups** _(Transition `1 → 2`: Constructor · `3N` Peer Cache)_:
-   Using those band lookup tables, `buildUnitCellsCache()` maps every cell into all `3N` row, column, and rectangular `R×C` box arrays upfront—guaranteeing propagation allocates zero coordinate arrays during recursive search.
-3. **Step 3 — Live Empty-Cell List** _(Transition `2 → 3`: `solve()` · Doubly Linked Arrays)_:
-   Scanning already-filled positions slows down `16×16` or `25×25` boards. After validating clues (`isValidBoard()`), `initEmptyCellList()` threads only blank cells into primitive `emptyPrev[]` / `emptyNext[]` arrays anchored at `emptyHead`, letting placements unlink and backtracks restore squares in strict `O(1)`.
+**Why this optimization exists:** Every peer scan, candidate check, and unit push needs a cell's row, column, sub-grid band, and unit decomposition (`code / n`, `code % n`, `row / boxRows`, `col / boxCols`). Executing integer division and modulo instructions millions of times inside tight loops wastes CPU cycles.
 
-### Step 4: Candidate Masks — Storing All Choices in One 64-Bit Integer
+The constructor builds **six precomputed `int[]` arrays once**:
 
-#### The Problem with Naive Approaches
+| Lookup Table          | Array Size | Precomputed Formula       | Used By                                     | Purpose                                              |
+| :-------------------- | ---------: | :------------------------ | :------------------------------------------ | :--------------------------------------------------- |
+| **`rowBoxBand[r]`**   |        `N` | `r / boxRows`             | `boxIndex()`, `enqueuePeers()`              | Finds vertical sub-grid band (`0 .. boxCols-1`)      |
+| **`colBoxBand[c]`**   |        `N` | `c / boxCols`             | `boxIndex()`, `enqueuePeers()`              | Finds horizontal sub-grid band (`0 .. boxesAcross-1`)|
+| **`cellRowTable[k]`** |       `N²` | `k / n`                   | `cellRow(code)`                             | Unpacks `row` from `cellCode` in 1 array read        |
+| **`cellColTable[k]`** |       `N²` | `k % n`                   | `cellCol(code)`                             | Unpacks `col` from `cellCode` in 1 array read        |
+| **`unitTypeTable[u]`**|       `3N` | `u / n` (`0`, `1`, or `2`)| `unitType(code)`                            | Unpacks Row / Col / Box from `unitCode`              |
+| **`unitIndexTable[u]`**|      `3N` | `u % n` (`0 .. N-1`)      | `unitIndex(code)`                           | Unpacks unit number `0..N-1` from `unitCode`         |
 
-If you ask a computer _"Which digits are still allowed in cell `R5C5`?"_, a beginner implementation creates a `boolean[10]` array or `HashSet<Integer>` and loops through all 20 peers every time. Doing that thousands of times creates memory garbage and wastes CPU cycles.
+**Worked Examples (Square `9×9` vs. Rectangular `6×6`):**
+- On **`9×9` (`boxRows = 3, boxCols = 3, boxesAcross = 3`)**: Cell `R5C5` (`row = 4, col = 4`) has `cellCode = 4 * 9 + 4 = 40`. Unpacking `cellRowTable[40] = 4` and `cellColTable[40] = 4` avoids division, and `boxIndex(4, 4) = rowBoxBand[4] * 3 + colBoxBand[4] = 1 * 3 + 1 = 4` (**Box 5**, 0-based `4`).
+- On **rectangular `6×6` (`boxRows = 2, boxCols = 3, boxesAcross = 6 / 3 = 2`)**: Cell `R4C5` (`row = 3, col = 4`) has `rowBoxBand[3] = 3 / 2 = 1` and `colBoxBand[4] = 4 / 3 = 1`, giving `boxIndex(3, 4) = 1 * 2 + 1 = 3` (**Box 4**, middle-right `2×3` box). Box starting row/col in `enqueuePeers()` is simply `rowBoxBand[r] * boxRows` and `colBoxBand[c] * boxCols`.
 
-#### How a Bitmask Solves This (Transition `3 → 4`)
+> **Edge `1 → 2` (Coordinate Map → `3N` Units):** With `rowBoxBand`, `colBoxBand`, and `boxesAcross` ready, the constructor immediately invokes `buildUnitCellsCache()` to pre-index all `3N` units.
 
-As `solve()` scans the initial givens once, `markUsed()` records used digits into three compact `long[]` arrays so every square in `emptyHead` can resolve its legal digits via a single bitwise check (`long` in Java, or `BigInt` in the browser visualizer — giving 64 bits for any board up to `64 × 64`).
+---
 
-Each digit `d` (`1` through `9`) maps to **bit position `d - 1`** (`1L << (d - 1)`), read from **right to left**:
+### Step 2: Unit Lookups
 
-|   Digit   | Bit Shift       | 9-Bit Binary (`987654321`) | Decimal | Meaning                   |
-| :-------: | :-------------- | :------------------------: | ------: | :------------------------ |
-|  **`1`**  | `1L << 0`       |        `000000001`         |     `1` | Digit 1 is active         |
-|  **`2`**  | `1L << 1`       |        `000000010`         |     `2` | Digit 2 is active         |
-|  **`5`**  | `1L << 4`       |        `000010000`         |    `16` | Digit 5 is active         |
-|  **`9`**  | `1L << 8`       |        `100000000`         |   `256` | Digit 9 is active         |
-| **`1–9`** | `(1L << 9) - 1` |        `111111111`         |   `511` | `fullMask` (all 9 digits) |
+**Why this optimization exists:** Calling `computeUnitCells()` repeatedly during Hidden Single scans would allocate fresh `int[n][2]` 2D arrays on every unit check—creating megabytes of heap churn during deep recursion.
 
-> **3-Operator Cheat Sheet:**  
-> `|` (**OR**) merges blocked digits across Row, Column, and Box; `~` (**NOT**) flips `1`s and `0`s to expose what is **still free**; `&` (**AND**) clips results to valid digits `1..N`.
+`buildUnitCellsCache()` precomputes a 4D lookup structure **`unitCellsCache[3][n][n][2]`** once per solver instance (`486` ints for `9×9`):
+- **Dimension 1 (`0..2`):** Unit type (`UNIT_ROW = 0`, `UNIT_COL = 1`, `UNIT_BOX = 2`).
+- **Dimension 2 (`0..N-1`):** Which row, column, or rectangular box index (`unitIndex`).
+- **Dimension 3 (`0..N-1`):** Sequential slot `i` inside that unit (`0 .. n-1`).
+- **Dimension 4 (`0..1`):** `[0] = row`, `[1] = col`.
 
-The solver keeps just **three tiny arrays** for the entire board:
+For rectangular boxes (`unitType == UNIT_BOX`), `computeUnitCells()` derives the box grid origin cleanly via `boxRowIndex = unitIndex / boxesAcross` and `boxColIndex = unitIndex % boxesAcross`, then walks `[startRow .. startRow + boxRows) × [startCol .. startCol + boxCols)`.
 
-- `rowUsed[r]` — which digits are already placed in row `r`
-- `colUsed[c]` — which digits are already placed in column `c`
-- `boxUsed[b]` — which digits are already placed in box `b`
+> **Edge `2 → 3` (Static Geometry → Dynamic Frontier):** Once static unit coordinates and lookup tables exist, `solve()` validates input clues (`isValidBoard()`) and threads all blank squares into the doubly linked empty-cell frontier (`initEmptyCellList()`).
 
-#### Real Example: Computing Candidates for `R5C5` in `Easy (Classic)`
+---
+
+### Step 3: Live Empty-Cell List
+
+**Why this optimization exists:** When MRV (`findBestCell()`) looks for the tightest remaining square on a `16×16` (`256` cells) or `25×25` (`625` cells) grid, looping over all `N²` squares wastes time skipping already-solved digits and fixed clues.
+
+Instead of allocating Java `Node` objects, the solver packs a **zero-object doubly linked list** across two flat `int[n * n]` arrays and two sentinel pointers:
+- **`emptyHead`:** `cellCode` of the first empty square (`NONE = -1` when solved!).
+- **`emptyTail`:** `cellCode` of the last empty square.
+- **`emptyPrev[code]` / `emptyNext[code]`:** Links connecting only blank squares (`initEmptyCellList()` skips every clue `!= 0` permanently).
+
+**Worked Pointer Trace (Why `removeEmptyCell` + `restoreEmptyCell` is `O(1)`):**
+Suppose 3 blank cells remain in sequence: `[code 12] ↔ [code 40] ↔ [code 58]`:
+1. `place()` sets digit at `40` and calls `removeEmptyCell(40)`:
+   - Reads `p = emptyPrev[40] = 12` and `nx = emptyNext[40] = 58`.
+   - Rewires neighbors: `emptyNext[12] = 58` and `emptyPrev[58] = 12` (or updates `emptyHead` / `emptyTail` if `p == NONE` or `nx == NONE`).
+   - **Crucial detail:** Code `40` still holds `emptyPrev[40] = 12` and `emptyNext[40] = 58` untouched!
+2. Later, if a guess fails and placements unwind in **reverse (LIFO) order**, `12` and `58` are guaranteed to be restored (or still active) when `restoreEmptyCell(40)` executes:
+   - Reads frozen `p = 12`, `nx = 58` on `40` and simply sets `emptyNext[12] = 40` and `emptyPrev[58] = 40` — splicing `40` right back into its exact original spot in **strict `O(1)`**!
+
+> **Edge `3 → 4` (`solve()` · `markUsed()`):** Now that only empty squares live in `emptyHead`, `solve()` scans the initial clues once and calls `markUsed()` so every blank node in the list immediately queries its remaining legal digits in `O(1)`.
+
+---
+
+### Step 4: Candidate Masks
+
+#### Why Naive Candidate Tracking Fails
+
+Creating `boolean[n + 1]` or `HashSet<Integer>` sets per blank cell slows down candidate intersection and makes recursive backtracking expensive to save and restore.
+
+#### Bit-Level Architecture (`markUsed()`, `candidateMask()`, `place()`, `unplace()`)
+
+A single 64-bit `long` (Java) or `BigInt` (JS visualizer) packs digit availability for every grid size up to **`N = 64`** (`8×8` boxes):
+
+|   Digit   | Bit Shift (`1L << (v - 1)`) | 9-Bit Binary (`987654321`) | Decimal | Meaning                     |
+| :-------: | :------------------------- | :------------------------: | ------: | :-------------------------- |
+|  **`1`**  | `1L << 0`                  |        `000000001`         |     `1` | Digit 1 bit                 |
+|  **`2`**  | `1L << 1`                  |        `000000010`         |     `2` | Digit 2 bit                 |
+|  **`5`**  | `1L << 4`                  |        `000010000`         |    `16` | Digit 5 bit                 |
+|  **`9`**  | `1L << 8`                  |        `100000000`         |   `256` | Digit 9 bit                 |
+| **`1–9`** | `(1L << 9) - 1L`           |        `111111111`         |   `511` | `fullMask` (all 9 digits)   |
+| **`1–64`**| `-1L` _(special `n == 64`)_ | `64` ones (`0xFFFF...`)   |  `-1L`  | Avoids Java `1L << 64 == 1L`|
+
+- **`rowUsed[n]`, `colUsed[n]`, `boxUsed[n]`:** Initial clues call `markUsed(row, col, value)` (`|= bit`). Active deductions call `place(row, col, value)` (`markUsed` + `removeEmptyCell`), and backtracking calls `unplace(row, col, value)` (`&= ~bit` across all 3 arrays + `restoreEmptyCell`).
+
+#### Real Example: Computing `candidateMask()` for `R5C5` in `Easy (Classic)`
 
 ![Bitmasks: Representing All 9 Candidates in a Single Integer](assets/images/02-bitmask-candidates.png)
 
 _How to read this diagram: Three unit masks combine with bitwise OR (`|`), then invert (`fullMask & ~used`) to reveal bit 4 (`5`) as the sole remaining legal bit._
 
-Look at cell `R5C5` (`row = 4, col = 4, box = 4`) at Step 0 of **Easy (Classic)**:
+At Step 0 of **Easy (Classic)** on cell `R5C5` (`row = 4, col = 4, box = 4`):
 
-1. `rowUsed[4]` has `{1, 3, 4, 8}` → binary `010001101`
-2. `colUsed[4]` has `{1, 2, 6, 7, 8, 9}` → binary `111100011`
-3. `boxUsed[4]` has `{2, 3, 6, 8}` → binary `010100110`
-
-Combine all blocked digits with **bitwise OR (`|`)**, then flip the bits with **bitwise NOT (`~`)** and mask to 9 bits (`fullMask & ...`):
+1. `rowUsed[4]` = `{1, 3, 4, 8}` → binary `010001101`
+2. `colUsed[4]` = `{1, 2, 6, 7, 8, 9}` → binary `111100011`
+3. `boxUsed[4]` = `{2, 3, 6, 8}` → binary `010100110`
 
 ```java
 long mask = fullMask & ~(rowUsed[row] | colUsed[col] | boxUsed[boxIndex(row, col)]);
 ```
 
-- `rowUsed[4] | colUsed[4] | boxUsed[4]` = `111101111` (`{1, 2, 3, 4, 6, 7, 8, 9}` are blocked)
-- `fullMask & ~111101111` = **`000010000`** → **only bit 4 (Digit `5`) is `1`!**
+- `rowUsed[4] | colUsed[4] | boxUsed[4]` = `111101111` (`{1, 2, 3, 4, 6, 7, 8, 9}` blocked)
+- `fullMask & ~111101111` = **`000010000`** → **only bit 4 (Digit `5`) is legal** in **3 CPU instructions**!
 
-That took **3 CPU instructions** instead of 3 loops.
+> **Edge `4 → 5` (`solveBoard(NONE)` → `propagate()`):** Setup completes. `solve()` invokes `solveBoard(board, NONE)`, allocating the first frame's primitive worklists in Step 5 to extract every forced logical deduction before guessing.
+
+[↑ Back to 12-Step Flow Graph](#how-the-solver-executes-12-step-architecture-flow)
 
 ---
 
-## 3. Phase B (Steps 5–7): Primitive Worklists, Filled-Peer Skipping & Dedup
+## 3. Phase B (`Steps 5–7`): Primitive Worklists, Peer Pruning & Dedup
 
-From Step 4 (**Candidate Masks**), `solveBoard(NONE)` enters `propagate()` to harvest every clue-forced deduction before making a single guess. Rather than rescanning all `N²` cells and `3N` units in a blind outer loop after every move, **Steps 5 → 7** act as a fast primitive conveyor belt feeding impacted empty coordinates into deduction.
+Whenever any move changes board state (initial clues at root, a Naked Single in Step 8, a Hidden Single in Step 10, or a speculative guess in Step 11), **Steps 5 → 7** funnel only newly affected blank cells and units into `propagate()`.
 
 ![Worklist Propagation Cascade](assets/images/05-worklist-propagation.png)
 
 _How to read this diagram: Every forced placement pushes only its intersecting empty peers into `cellQueue` and its 3 units into `unitQueue`, rippling deterministically until queues empty._
 
-### Steps 5 → 7: Filtering & Queueing Only Touched Work
+### Step 5: Primitive Worklists
 
-1. **Step 5 — Primitive Worklists** _(Transition `4 → 5`: `solveBoard()` → `propagate()`)_:
-   Allocates frame-local primitive `IntDeque` rings (`cellQueue` and `unitQueue`) holding packed integer cell/unit codes. Initial propagation seeds all empty cells and `3N` units; every subsequent move seeds only the impacted neighborhood—with zero `Integer` boxing or GC churn.
-2. **Step 6 — Filled-Peer Skipping** _(Transition `5 → 6`: Dirty Scope Pruning)_:
-   When a digit is placed at `(row, col)`, only its intersecting row, column, and box peers can lose a candidate—and any peer already solved (`board[idx] != 0`) cannot change. `enqueueCellIfNeeded()` skips filled cells immediately so queue work remains proportional strictly to remaining unknowns.
-3. **Step 7 — Worklist Dedup** _(Transition `6 → 7`: Generation Stamp Guard)_:
-   Because a neighbor often shares both a row and a box with newly solved squares, naive queueing pushes the same cell twice in one wave. Instead of clearing `boolean[]` arrays (`Arrays.fill`), `propagate()` increments `currentGeneration++` and checks `cellPendingGeneration[code] != currentGeneration` in `O(1)`, feeding unique empty cells into **`cellQueue`** for Step 8.
+Inside `propagate(board, justPlacedCode, log)`:
+1. **`IntDeque` Circular Ring Buffers (`cellQueue`, `unitQueue`):** Backed by raw `int[] data`, `head`, and `size` (`tail = (head + size) % data.length`), initialized with capacity `64`. Notice `add()` checks `size == data.length` and `grow()` linearizes circular wrapped elements into a doubled `int[]` array (`data.length * 2`), storing encoded `int` cell/unit IDs with **zero `Integer` object allocations**.
+2. **`IntArrayList log`:** Frame-local dynamic `int[]` array allocated per `solveBoard()` frame (`initialCapacity = 16`) that captures every cell placed deterministically by `propagate()` so `undo()` rolls back strictly that frame's changes.
+3. **Root Seeding (`justPlacedCode == NONE`) vs. Incremental Seeding (`justPlacedCode != NONE`):**
+   - At root (`NONE`), `propagate()` seeds all blank squares via `enqueueCellIfNeeded()` and all `3N` units (`UNIT_ROW`, `UNIT_COL`, `UNIT_BOX` across `0 .. N-1`).
+   - After an MRV recursive guess (`justPlacedCode = encodeCell(row, col)`), `propagate()` skips the full board and enqueues **only** `enqueuePeers(justRow, justCol, ...)` plus the guessed cell's **3 touched units**.
+
+> **Edge `5 → 6` (Queue Seeding → Dirty Scope):** Seeding routes peers through `enqueuePeers()` and `enqueueCellIfNeeded()` so solved cells never enter the ring buffers.
 
 ---
 
-## 4. Phase C (Step 8): Worklist Propagation — Naked Singles
+### Step 6: Filled-Peer Skipping
 
-> **Core Question (`cellQueue ≠ ∅`):** _"Looking at this ONE queued empty cell, how many candidate bits remain?"_
-> If the answer is **exactly 1**, that digit is a **Naked Single** — standing in the open with no other legal options.
+**Why this optimization exists:** Placing a digit at `(row, col)` constrains its row peers, column peers, and box peers—many of which are already given clues or previously solved cells. Queuing filled squares would waste `cellQueue` capacity and repeat unnecessary mask queries.
 
-`propagate()` drains `cellQueue` ahead of multi-cell unit scans because checking `isSingleBit(mask)` costs just a few bitwise CPU operations per queued cell.
+Inside `enqueuePeers(row, col, board, cellQueue)`:
+- Scans row `(row, c)` (`c != col`), column `(r, col)` (`r != row`), and sub-grid `[rowBoxBand[row]*boxRows .. +boxRows) × [colBoxBand[col]*boxCols .. +boxCols)` (`r != row && c != col`, skipping row/col intersections already queued above!).
+- Inside `enqueueCellIfNeeded()`: **`if (board[row][col] != 0) return;`** exits immediately for every non-blank square!
 
-### Step-by-Step Real Example & Cascade: `Easy (Classic)`, Step 1 — `R5C5 = 5`
+> **Edge `6 → 7` (Dirty Filter → Unique Candidate Guard):** Only genuinely empty neighbors advance to the generation-stamp deduplication gate.
+
+---
+
+### Step 7: Worklist Dedup
+
+**Why this optimization exists:** Overlapping placement waves can notify the same square multiple times inside one `propagate()` call. Clearing a `boolean[n * n]` `visited` array on every propagation pass would add `O(N²)` overhead even when only 5 neighbors changed!
+
+1. At the top of `propagate()`, **`currentGeneration++`** establishes a unique monotonically increasing stamp (`long`) across all solver calls.
+2. When adding a cell (`enqueueCellIfNeeded`) or unit (`enqueueUnitIfNeeded`), the worklist checks the generation stamp before pushing:
+
+```java
+if (cellPendingGeneration[code] == currentGeneration) return;
+cellPendingGeneration[code] = currentGeneration;
+cellQueue.add(code);
+```
+
+3. **Why poll-time zeroing (`= 0L`) matters:** The instant a cell or unit is dequeued (`poll()`), `propagate()` clears `cellPendingGeneration[code] = 0L` (or `unitPendingGeneration[unitCode] = 0L`). That means the cell/unit cannot be queued *multiple times while waiting*, yet **can** safely re-enter later in the very same propagation call if another deduction trims its neighbors!
+
+> **Edge `7 → 8` (`cellQueue ≠ ∅`):** Deduplicated empty cells feed straight into Step 8 for `O(1)` Naked Single inspection.
+
+---
+
+## 4. Phase C (`Step 8`): Worklist Propagation — Naked Singles
+
+> **Control-Flow Priority:** `while (!cellQueue.isEmpty() || !unitQueue.isEmpty())` always drains the **entire `cellQueue` inner loop** before popping **one** unit from `unitQueue`, because `isSingleBit(mask)` checks execute in `O(1)` per cell rather than `O(N)` per unit.
+
+### Step 8: Worklist Propagation
+
+When `cellQueue.poll()` returns `cellCode`:
+1. Unpacks `row = cellRow(cellCode)` and `col = cellCol(cellCode)` via Step 1 lookup tables (`cellRowTable` / `cellColTable`), skipping if `board[row][col] != 0` (already filled earlier in the wave).
+2. Computes `long mask = candidateMask(row, col);`.
+3. Checks the two outcomes:
+   - **Dead End (`mask == 0L`) → Edge `8 → 12`:** Zero legal digits remain — aborts `propagate()` immediately (`return false`).
+   - **Naked Single (`isSingleBit(mask)`) → Edge `8 → 6`:** Locks the lone bit and seeds touched peers:
+
+```java
+if (isSingleBit(mask)) { // (mask != 0L && (mask & (mask - 1)) == 0L)
+    int value = Long.numberOfTrailingZeros(mask) + 1;
+    place(row, col, value);
+    board[row][col] = value;
+    log.add(cellCode);
+    enqueuePeers(row, col, board, cellQueue);
+    enqueueUnitIfNeeded(UNIT_ROW, row, unitQueue);
+    enqueueUnitIfNeeded(UNIT_COL, col, unitQueue);
+    enqueueUnitIfNeeded(UNIT_BOX, boxIndex(row, col), unitQueue);
+}
+```
+
+- **`isSingleBit(mask)` math:** Subtracting `1` from a power of two (`000010000 - 1 = 000001111`) flips its lone `1` bit to `0` and all lower bits to `1`, making `(mask & (mask - 1)) == 0L`. With 2+ candidates, the highest `1` bit remains untouched (`!= 0`).
+- **`Long.numberOfTrailingZeros(mask) + 1`:** Counts zero bits to the right of the single set bit in a single CPU instruction (`TZCNT` / `BSF`), mapping bit `4` straight back to digit `5`.
+
+#### Step-by-Step Real Example & Cascade: `Easy (Classic)`, Step 1 — `R5C5 = 5`
 
 ![Naked Single Example: R5C5 = 5](assets/images/03-naked-single-example.png)
 
 _How to read this diagram: Digits `{1,2,3,4,6,7,8,9}` all appear inside `R5C5`'s row, column, or box, forcing `5` immediately with zero guessing._
 
-1. **Inspect `R5C5`'s Bitmask:**
-   - **Row 5** has `{1, 3, 4, 8}`, **Column 5** has `{1, 2, 6, 7, 8, 9}`, **Box 5** reinforces `{2, 3, 6, 8}` — leaving only **`5`**.
-2. **How Step 8 Detects & Places in O(1):**
-   ```java
-   if (isSingleBit(mask)) { // (mask != 0L && (mask & (mask - 1)) == 0L)
-       int value = Long.numberOfTrailingZeros(mask) + 1; // 4 trailing zeros + 1 = 5
-   }
-   ```
-   **Why `mask & (mask - 1) == 0` works:** Subtracting `1` from a power of two (`000010000 - 1 = 000001111`) clears the lone `1` bit and sets all lower bits, so bitwise `&` yields `0`. Any mask with 2+ candidates leaves a higher bit intact (`!= 0`).
-3. **Why Step 8 Loops Back (`8 → 6`) — The Domino Cascade:**
-   Whenever Step 8 places a Naked Single (`R5C5 = 5`), it logs the move to the frame's **Undo Log** and ripples its intersecting row/col/box neighbors straight back into **Step 6 (`Filled-Peer Skipping`)**:
-   - `R5C5 = 5` → wakes `R6C4 = 9` → wakes `R7C5 = 3` → wakes `R7C6 = 7` → `R7C9 = 4` → ... → **Step 52: Solved!**
-   - All **51 empty cells** fall in one continuous `8 → 6 → 7 → 8` loop (**0 Hidden Singles, 0 Guesses, 0 Backtracks**).
+- **Step 1:** `R5C5 = 5` (`mask = 000010000`), appends to `log`, and ripples peers back via **Edge `8 → 6`** (`Filled-Peer Skipping` → `Worklist Dedup`).
+- **Step 2:** `R6C4 = 9` loses candidate `5`, drops to `{9}` → ripples Row 6, Col 4, Box 5.
+- **Step 3:** `R7C5 = 3` → **Step 4:** `R7C6 = 7` → **Step 5:** `R7C9 = 4` → ... → **Step 52: Solved!**
+- All **51 empty cells** resolve in one continuous `8 → 6 → 7 → 8` domino chain (**0 Hidden Singles, 0 Guesses, 0 Backtracks**).
 
-*(If any cell in `cellQueue` drops to **`mask == 0`**, Step 8 aborts immediately along fail-fast edge **`8 → 12`** — covered in [Section 7](#7-fail-fast-triggers-8--12--10--12-dual-contradiction-detection).)*
+> **Edge `8 → 9` (`cellQueue = ∅, unitQueue ≠ ∅`):** Once `cellQueue` drains without contradictions while `unitQueue` still holds touched rows/cols/boxes, `propagate()` pops one `unitCode` and enters Step 9.
+
+[↑ Back to 12-Step Flow Graph](#how-the-solver-executes-12-step-architecture-flow)
 
 ---
 
-## 5. Phase C (Steps 9–10): Complete-Unit Skip & Hidden Singles
+## 5. Phase C (`Steps 9–10`): Complete-Unit Skip & Hidden Singles
 
-> **Control-Flow Transition (`8 → 9`: `cellQueue = ∅`):** Once no cell has 1 option left, `propagate()` checks `unitQueue` before giving up on pure deduction.
+### Step 9: Complete-Unit Skip
 
-### Step 9: Complete-Unit Skip (`unitUsed == fullMask`)
+**Why this optimization exists:** When a placement fills the last blank square in a row, column, or box, that move also pushes its 3 units onto `unitQueue`. Running an `N`-cell loop over a completed unit can never discover another hidden single.
 
-Before scanning any queued row, column, or box, `checkHiddenSingles()` tests `if (unitUsed == fullMask) return true;`. Any unit that already holds all digits `1..N` cannot reveal new forced moves and exits in **one comparison**. Only uncompleted units (`unitUsed ≠ fullMask`, transition **`9 → 10`**) advance into Step 10.
+Inside `checkHiddenSingles()`:
+```java
+long unitUsed = unitUsedMask(unitType, unitIndex);
+if (unitUsed == fullMask) {
+    return true;
+}
+```
+`unitUsedMask()` selects `rowUsed[idx]`, `colUsed[idx]`, or `boxUsed[idx]` in `O(1)` and exits in a single comparison whenever all `N` bits are `1`.
 
-### Step 10: Hidden Singles (`seenOnce` / `seenTwice`)
+> **Edge `9 → 10` (`unitUsed ≠ fullMask`):** Only incomplete units proceed into the `seenOnce`/`seenTwice` sweep across `unitCellsCache[unitType][unitIndex]`.
 
-Sometimes every blank square still has **2, 3, or 4 local candidates** (so Step 8 skips right over it), **yet** across a whole Row, Column, or Box, one missing digit fits in **only one remaining cell**!
+---
+
+### Step 10: Hidden Singles
+
+A **Hidden Single** occurs when every blank square still shows **2, 3, or 4 local candidates** (so Step 8 skipped them), **yet** across that whole Row, Column, or Box, one missing digit fits in **exactly one remaining empty square**.
 
 ![Hidden Single Example: R5C1 = 7 in Column 1](assets/images/04-hidden-single-example.png)
 
 _How to read this diagram: Notice how `R3C2 = 7` (Box 1), `R6C7 = 7` (Row 6), and `R7C3 = 7` (Box 7) eliminate every other blank square in Column 1 — shading those blocking lines lightly red so `R5C1` stands out immediately as the lone legal home for `7`._
 
+#### How the Bitwise `seenOnce` / `seenTwice` State Machine Works
+
+Instead of counting occurrences in `int[N+1]` or running `N` separate passes per digit, `checkHiddenSingles()` inspects each empty cell in `unitCellsCache[unitType][unitIndex]` **once**, caches each cell's mask in `unitCellMaskScratch[i]` (also halting on `mask == 0L`), and updates two `long` masks:
+
+```java
+seenTwice |= (seenOnce & mask); // Bit becomes 1 iff digit already seen >= 1 time AND seen again now
+seenOnce  |= mask;              // Bit becomes 1 iff digit appeared in >= 1 empty cell
+```
+
+For any missing digit bit (where `(unitUsed & bit) == 0`), the pair `(seenOnce, seenTwice)` encodes 3 exact outcomes:
+
+| `seenOnce` bit | `seenTwice` bit | `(seenOnce & ~seenTwice)` | Meaning in This Unit                                                   | Solver Action                    |
+| :------------: | :-------------: | :-----------------------: | :--------------------------------------------------------------------- | :------------------------------- |
+|      `0`       |       `0`       |            `0`            | **Zero empty cells** allow this missing digit! Unit is impossible.     | `(fullMask & ~seenOnce & ~unitUsed) != 0L` → **Edge `10 → 12`** |
+|      `1`       |       `0`       |          **`1`**          | **Appeared in EXACTLY ONE empty cell** across the whole unit!          | **Hidden Single** → locate & `place()`, **Edge `10 → 6`** |
+|      `1`       |       `1`       |            `0`            | Appeared in **2 or more** empty cells — not forced by this unit yet.   | Ignore bit cleanly               |
+
+Once `long hiddenSingles = seenOnce & ~seenTwice;` is non-zero, the solver iterates active single bits, scans `unitCellMaskScratch[i]` (reusing pass-1 masks without recomputing `candidateMask()`!), places the digit, **`break`s** out of the inner cell loop immediately, appends to `log`, and ripples peers + 3 units back to **Step 6 (`10 → 6`)** so any newly created Naked Singles resolve first!
+
 #### Step-by-Step Real Example: `Medium`, Step 3 — `R5C1 = 7` in Column 1
 
-After Steps 1–2 fill `R6C3 = 1` and `R8C3 = 5`, **`cellQueue` is empty**. Look at **Column 1** (`C1`):
+After Steps 1–2 (`R6C3 = 1`, `R8C3 = 5`), `cellQueue` empties. Scanning **Column 1**:
+- Filled clues: `R2C1 = 9`, `R4C1 = 3` (`unitUsed = {3, 9}`).
+- Remaining 7 empty cells: `R1C1:{1,2,5,8}`, `R3C1:{2,5}`, **`R5C1:{2,4,6,7}`**, `R6C1:{4,6}`, `R7C1:{4,8}`, `R8C1:{1,6}`, `R9C1:{1,2,4,6,8}`.
+- `seenOnce = {1,2,4,5,6,7,8}`, `seenTwice = {1,2,4,5,6,8}` → `seenOnce & ~seenTwice = {7}`! Even though `R5C1` has 4 local candidates `{2,4,6,7}`, **Edge `10 → 6`** locks `R5C1 = 7` immediately.
 
-1. `R2C1 = 9` and `R4C1 = 3` are filled.
-2. Among the 7 empty squares in Column 1:
-   - `R1C1`: `{1, 2, 5, 8}` (`7` blocked by `R3C2 = 7`)
-   - `R3C1`: `{2, 5}` (`7` blocked by `R3C2 = 7`)
-   - **`R5C1`: `{2, 4, 6, 7}` — has 4 local candidates, including `7`!**
-   - `R6C1`: `{4, 6}` (`7` blocked by `R6C7 = 7`)
-   - `R7C1`, `R8C1`, `R9C1`: `7` blocked by `R7C3 = 7`
-3. **One-Pass Bitmask Sweep (`seenOnce` / `seenTwice`):**
-   ```java
-   long seenOnce = 0L;
-   long seenTwice = 0L;
-   for (int i = 0; i < cells.length; i++) {
-       // ... compute candidate mask for empty cell i ...
-       seenTwice |= (seenOnce & mask); // Bit becomes 1 if seen before AND seen again now
-       seenOnce  |= mask;              // Bit becomes 1 if seen in at least 1 cell
-   }
-   long hiddenSingles = seenOnce & ~seenTwice; // Appeared in EXACTLY ONE cell!
-   ```
-   On Column 1: `seenOnce` = `{1,2,4,5,6,7,8}`, `seenTwice` = `{1,2,4,5,6,8}`, so `seenOnce & ~seenTwice` isolates **`{7}`** (`R5C1`) in a single sweep!
-4. **Why Step 10 Loops Back (`10 → 6`):** Placing `R5C1 = 7` narrows its Row 5 and Box 4 peers, pushing those empty neighbors back into **Step 6 (`Filled-Peer Skipping`)** so newly created Naked Singles resolve immediately before returning to `MRV`.
+> **Edge `10 → 11` (Fixed Point — Both Queues Empty):** When `propagate()` exits `while (!cellQueue.isEmpty() || !unitQueue.isEmpty())` returning `true`, every pure single-pass deduction has settled and control moves to `findBestCell()`.
 
 ---
 
-## 6. Phase C (Step 11): Fixed Point, MRV Selection & Branching
+## 6. Phase C (`Step 11`): Fixed Point, MRV Selection & Branching
 
-When both `cellQueue` and `unitQueue` drain completely without finding contradictions (**Fixed Point** — edge **`10 → 11`**), pure single-pass logic is exhausted and control moves into **`findBestCell()`** (**Step 11 · MRV Selection**).
+### Step 11: MRV Selection
+
+**Why this heuristic exists:** At a fixed point, every remaining blank cell has 2+ candidates and no Hidden Singles exist. Choosing a cell in blind row-major order can branch on 7 possibilities (`~14%` success odds); picking the most constrained cell shrinks branching factors exponentially and triggers fail-fast contradictions sooner.
 
 ![MRV Heuristic Example: Choosing R1C3](assets/images/06-mrv-heuristic-example.png)
 
 _How to read this diagram: Instead of branching on wide 5- or 7-option squares, MRV locks onto `R1C3` (`{2, 3}`), slicing branching factor down to 2._
 
-### Two Outgoing Decisions from Step 11 (`Solved` vs. `Guess & Recurse`)
+Inside `findBestCell()` (`SudokuSolverOptimized.java:485–501`):
+- Walks **only** `for (int code = emptyHead; code != NONE; code = emptyNext[code])` (**Step 3** list!).
+- Evaluates `int candidateCount = Long.bitCount(candidateMask(row, col));`, updating `minimumCandidates` (initialized to `n + 1`) and `bestCode`.
+- Stops early if `minimumCandidates == 1` is ever encountered (`break;`).
 
-1. **Terminal Edge (`11 → Solved`, `bestCell == NONE`):**
-   Walking `emptyHead → emptyNext[]` finds zero empty cells remaining while all `rowUsed`, `colUsed`, and `boxUsed` masks remain conflict-free. `solveBoard()` returns **`true`** straight out!
+**Two Outgoing Decisions from `solveBoard()`:**
+1. **Terminal Edge (`11 → Solved`, `bestCellCode == NONE`):**
+   `emptyHead == NONE` means zero empty cells remain on a conflict-free board — `solveBoard()` returns **`true`** straight out up the recursion stack without rolling back!
 2. **Branching Edge (`11 → 6`, `Guess Candidate & Recurse`):**
-   Otherwise, **MRV ("Fail-First")** picks the empty cell with the fewest candidate bits (`Long.bitCount(mask)`), places one candidate digit, and recursively invokes `solveBoard(placedCode)`—re-entering **Step 6 (`Filled-Peer Skipping`)** to propagate strictly that guess's ripple!
+   `solveBoard()` loops `for (int value = 1; value <= n; value++)` over set candidate bits (`(mask & bit) != 0`), calls `place(row, col, value)` + sets `board[row][col] = value`, and calls **`solveBoard(board, encodeCell(row, col))`** — entering `propagate()` strictly at **Step 6** around that guessed square! If recursion returns `false`, the loop clears `board[row][col] = 0; unplace(row, col, value);` and tests the next bit. If **all** bits fail, it executes `undo(board, log); return false;` (**Edge `11 → 12`**).
 
-### Real Example: `Medium`, Step 4 → Step 5 (`R1C3` over `R1C8`)
+#### Real Example: `Medium`, Step 4 → Step 5 (`R1C3` over `R1C8`)
 
-At Step 4 (`R5C9 = 1`), logic stalls. Across Row 1: `R1C1` has 4 candidates, `R1C4` has 3, `R1C8` has 7, while **`R1C3` has just 2 (`{2, 3}`)**.
+At Step 4 (`R5C9 = 1`), logic stalls. Across Row 1: `R1C1` (`4` candidates), `R1C2` (`4`), **`R1C3` (`2` candidates: `{2, 3}`)**, `R1C4` (`3`), `R1C5` (`5`), `R1C8` (`7`). `findBestCell()` picks `R1C3` for 50/50 branching instead of guessing into `R1C8`.
 
-- Guessing on `R1C8` gives **14% odds** (up to 7 branches).
-- Choosing `R1C3` via MRV gives **50/50 odds** and exposes bad hypotheses immediately.
+[↑ Back to 12-Step Flow Graph](#how-the-solver-executes-12-step-architecture-flow)
 
 ---
 
 ## 7. Fail-Fast Triggers (`8 → 12` & `10 → 12`): Dual Contradiction Detection
 
-Whenever an active assumption breaks rules, **two fail-fast checks** inside `propagate()` halt deduction at once and transition into **Step 12 (`Undo Log`)**:
+Whenever an active assumption invalidates the board, `propagate()` halts at once along **two distinct contradiction edges** without exploring doomed subtrees:
 
 ![Dual Contradiction Detection](assets/images/07-contradiction-detection.png)
 
-_How to read this diagram: Case A (`8 → 12`) stops when one cell drops to `0` legal bits; Case B (`10 → 12`) stops when a unit loses every valid home for a missing digit._
+_How to read this diagram: Case A stops when one cell hits `0` legal bits; Case B stops when a unit loses every valid home for a missing digit._
 
 ### Case A — Cell Contradiction (`8 → 12`: `candidateMask == 0`)
 
-_From **Medium, Step 33 (`R9C7`)**:_ After guessing `R1C3 = 2` (Depth 1) and `R1C1 = 1` (Depth 2), `R9C7` gets evaluated: its Row (`{1,2,3,6,8,9}`), Column (`{1,2,3,4,5,6,7}`), and Box (`{1,2,6,8}`) collectively block **all 9 digits**, leaving `candidateMask == 0`. `propagate()` returns `false` immediately.
+Checked in **two** places: inside Step 8's `cellQueue` loop (`if (mask == 0L) return false;`, line `230`) **and** inside `checkHiddenSingles()` (`if (mask == 0L) return false;`, line `280`).
+- **Real Trace (`Medium`, Step 33 `R9C7`):** After guessing `R1C3 = 2` (Depth 1) and `R1C1 = 1` (Depth 2), `R9C7` faces `{1,2,3,6,8,9}` in Row 9, `{1,2,3,4,5,6,7}` in Col 7, and `{1,2,6,8}` in Box 9 → `candidateMask(R9C7) == 0`. `propagate()` returns `false` straight into **Step 12**.
 
 ### Case B — Unit Missing-Digit Contradiction (`10 → 12`: `(fullMask & ~seenOnce & ~unitUsed) != 0`)
 
-_From **Unsolvable Test, Step 56 (`Column 1`)**:_ Even when **every empty cell still holds 2+ local candidates**, a digit may have nowhere left in the unit! Column 1 already placed `{1, 3, 5}` (`unitUsed`), and none of its remaining 6 blank cells can take **`9`** (`seenOnce = {2, 4, 6, 7, 8}`). In one bitwise test:
-
+Even when **every blank square still has 2+ candidates**, an unplaced digit can be locked out of an entire unit (`line 287`):
 ```java
-if ((fullMask & ~seenOnce & ~unitUsed) != 0L) return false;
+if ((fullMask & ~seenOnce & ~unitUsed) != 0L) {
+    return false;
+}
 ```
-
-Bit 8 (Digit `9`) lights up immediately—proving the branch impossible without another search step.
+- **Real Trace (`Unsolvable Test`, Step 56 `Column 1`):** Placed values (`unitUsed`) = `{1, 3, 5}`. Remaining 6 blanks have `seenOnce = {2, 4, 6, 7, 8}` (`~seenOnce & ~unitUsed` exposes bit `8` = **`9`**). Because Digit `9` is missing from Column 1 yet blocked in all 6 blank squares (`R2C3=9`, `R6C2=9`, `R8C6=9`, `R9C9=9`), `checkHiddenSingles()` fails fast at once!
 
 ---
 
-## 8. Phase D (Step 12): Recursive Backtracking & the LIFO Undo Log
+## 8. Phase D (`Step 12`): Recursive Backtracking & the LIFO Undo Log
 
-> **Recovery Transition (`12 → 11`: `undo(board, log)`):** Reverse every placement deduced since the last guess and retry the next candidate bit.
+### Step 12: Undo Log
 
 ![Recursive Backtracking & LIFO Undo Log](assets/images/08-backtracking-and-lifo-undo.png)
 
 _How to read this diagram: Each guess pushes a reversible change slice onto the undo log so failed subtrees roll back cleanly in reverse chronological order._
 
-### Step-by-Step Real Execution Trace: `Medium`, Steps 5 → 67
+#### How `IntArrayList log` Unwinds Cleanly Without Board Cloning
+
+Instead of allocating and copying `int[n][n]` arrays on every recursive call, **one single board matrix** and **one linked empty-cell array pair** are mutated in place:
+
+```java
+private void undo(int[][] board, IntArrayList log) {
+    for (int i = log.size() - 1; i >= 0; i--) {
+        int cellCode = log.get(i);
+        int row = cellRow(cellCode);
+        int col = cellCol(cellCode);
+        int value = board[row][col];
+        board[row][col] = 0;
+        unplace(row, col, value);
+    }
+}
+```
+
+- **Why caller `unplace()` and child `undo()` are separate:** The caller's MRV loop places the speculative guess itself (`board[row][col] = value; place(...)`), whereas the child frame's `IntArrayList log` records **every cell deduced by `propagate()`** under that guess. On `return false`, the child `undo()` unwinds all forced ripples backwards (`i = log.size() - 1` down to `0`), and then the parent caller `unplace()`s its own failed guess bit before advancing to the next digit (**Edge `12 → 11`**)!
+- **Why strict LIFO reverse ordering is mathematically required:** If cell `A` was spliced out of `emptyHead` before cell `B`, restoring `B` before `A` guarantees that `A`'s stored neighbor pointers (`emptyPrev[A]`, `emptyNext[A]`) point strictly to active nodes already back inside the list—making `restoreEmptyCell()` `O(1)` and allocation-free.
+
+#### Real Execution Trace: `Medium`, Steps 5 → 67
 
 1. **Step 5 (Depth 1):** MRV guesses `R1C3 = 2` (`{2, 3}`), propagating Steps 6–8 (`R9C3=3, R3C1=5, R9C1=2`).
 2. **Step 9 (Depth 2):** Propagation stalls; MRV guesses `R1C1 = 1` (`{1, 8}`), propagating Steps 10–32 (`log` holds 23 forced cells).
-3. **Step 33 (`8 → 12` Contradiction):** `R9C7` hits `0` candidates.
-4. **Step 34 (`12 → 11` Backtrack Depth 2):** `undo(board, log)` unwinds Steps 32 down to 10 in reverse order, then unplaces `R1C1 = 1`.
-5. **Step 35 (Depth 2 Retry):** MRV tries alternate bit `R1C1 = 8`, propagating Steps 36–63 until `R5C8` contradicts (Step 64).
-6. **Steps 65–67 (`12 → 11` Cascading Unwind):** Because both `{1, 8}` at `R1C1` failed, Depth 2 unwinds completely back to Depth 1 (`R1C3 = 2`), Depth 1 unwinds Steps 8–6, and Step 67 cleanly tests `R1C3 = 3`!
-
-### Why the LIFO Undo Log Beats Board Copying
-
-Rather than cloning `int[N][N]` per branch, `propagate()` appends each `cellCode` onto a local primitive `IntArrayList log`, and `undo(board, log)` walks backwards (`i = log.size() - 1` down to `0`). Because every removed node retains its original `emptyPrev[code]` / `emptyNext[code]` links from insertion time, unwinding in strict **Last-In, First-Out (LIFO)** order lets `restoreEmptyCell(code)` splice cells right back into `emptyHead` in **O(1)**!
+3. **Step 33 (`8 → 12`):** `R9C7` hits `0` candidates (`mask == 0`).
+4. **Step 34 (`12 → 11` Backtrack Depth 2):** `undo(board, log)` restores Steps 32 → 10 in LIFO order; Depth 2 calls `unplace(0, 0, 1)`.
+5. **Step 35 (Depth 2 Retry):** MRV tries alternate digit `R1C1 = 8`, propagating Steps 36–63 until `R5C8` contradicts (Step 64).
+6. **Steps 65–67 (`12 → 11` Cascading Unwind):** Depth 2 unwinds Steps 63 → 36 and unplaces `R1C1 = 8`. All candidates `{1, 8}` at `R1C1` failed, so Depth 2 returns `false`; Depth 1 unwinds Steps 8 → 6 via its own `log`, unplaces `R1C3 = 2`, and cleanly advances to `R1C3 = 3` at Step 67!
 
 ---
 
 ## 9. Core Algorithmic Optimizations (Complete 12-Step Map)
 
-All **12 steps** in [`How It Works & Research Architecture`](SudokuVisualizer) & [SudokuSolverOptimized.java](SudokuSolverOptimized.java), ordered in exact runtime execution sequence:
+All **12 steps** in [`How It Works & Research Architecture`](SudokuVisualizer) and [`SudokuSolverOptimized.java`](SudokuSolverOptimized.java), ordered identically to runtime execution:
 
 ![Under the Hood: Live Empty List, Lookup Tables & Zero-Allocation Primitives](assets/images/09-data-structures-and-optimizations.png)
 
 _How to read this diagram: O(1) linked-list splicing skips solved cells during MRV scans, while precomputed lookup tables eliminate division and modulo instructions in hot loops._
 
-| Step | Optimization Name            | Phase · Role          | What Naive Code Does Instead                               | Why Our Solver Uses This Decision (`SudokuSolverOptimized.java`)                                    | Control-Flow Transitions |
-| ---: | :--------------------------- | :-------------------- | :--------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- | :----------------------- |
-|  `1` | **Lookup Tables**            | Setup · Geometry      | `/` & `%` divisions inside inner propagation loops         | `rowBoxBand`, `colBoxBand`, `cellRowTable`, `cellColTable`, `unitTypeTable`, `unitIndexTable` → O(1) | `1 → 2`                  |
-|  `2` | **Unit Lookups**             | Setup · Peer Cache    | Rebuilds row/col/box cell coordinates dynamically          | Constructor caches `unitCellsCache[3][N][N][2]` once — zero runtime allocations                     | `1 → 2 → 3`              |
-|  `3` | **Live Empty-Cell List**     | Setup · Frontier      | Scans all `N²` cells including fixed clues                 | Primitive `emptyHead` / `emptyPrev[]` / `emptyNext[]` skips clues & splices in `O(1)`               | `2 → 3 → 4`              |
-|  `4` | **Candidate Masks**          | Setup · Bitmasks      | Allocates `boolean[]` or `HashSet` per square              | `rowUsed`, `colUsed`, `boxUsed` 64-bit `long[]` masks up to `N = 64`                                | `3 → 4 → 5`              |
-|  `5` | **Primitive Worklists**      | Queue · `IntDeque`    | Boxed `Integer` queues or full-board rescans               | Frame-local `cellQueue` & `unitQueue` (`IntDeque`) avoid GC pauses during ripples                   | `4 → 5 → 6`              |
-|  `6` | **Filled-Peer Skipping**     | Queue · Dirty Filter  | Pushes all `~3(N-1)` neighbors blindly                     | Checks `if (board[r][c] != 0) return;` so work skips solved cells                                   | `5,8,10,11 → 6 → 7`      |
-|  `7` | **Worklist Dedup**           | Queue · Gen Stamp     | Clears `boolean[81]` arrays every wave (`Arrays.fill`)     | Increments `currentGeneration++` & checks `cellPendingGeneration[code]` in `O(1)`                   | `6 → 7 → 8`              |
-|  `8` | **Worklist Propagation**     | Deduce · Naked Single | Checks heavy unit loops before settling 1-option cells     | Drains `cellQueue` (`isSingleBit`) first; logs moves, ripples `8 → 6`, or aborts `0` bits (`8 → 12`)| `7 → 8 → 6 / 9 / 12`     |
-|  `9` | **Complete-Unit Skip**       | Deduce · Early Exit   | Sweeps solved rows/cols/boxes repeatedly                   | `if (unitUsed == fullMask) return true;` skips complete units in 1 comparison                       | `8 → 9 → 10`             |
-| `10` | **Hidden Singles**           | Deduce · Unit Sweep   | Loops `1..N` per digit or allocates count histograms       | Single-pass `seenOnce`/`seenTwice` isolates sole digit homes (`10 → 6`) & catches missing digits (`10 → 12`)| `9 → 10 → 6 / 11 / 12` |
-| `11` | **MRV Selection**            | Search · Branching    | Guesses row-by-row on arbitrary wide-option squares        | Walks `emptyHead` via `findBestCell()` to fork on fewest bits (`11 → 6`) or terminate **Solved**    | `10 → 11 → 6 / Solved`   |
-| `12` | **Undo Log**                 | Backtrack · LIFO      | Clones entire `int[N][N]` board per recursive call         | Frame `IntArrayList log` reverses placements + restores `emptyHead` links in `O(1)` (`12 → 11`)     | `8,10 → 12 → 11`         |
+| Step | Optimization Name            | Phase · Scope          | What Naive Code Does Instead                               | Deep Mechanism & Decision Rationale (`SudokuSolverOptimized.java`)                                  | Control-Flow Transitions |
+| ---: | :--------------------------- | :--------------------- | :--------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- | :----------------------- |
+|  `1` | **Lookup Tables**            | Setup · Constructor    | `/` & `%` divisions inside inner loops                     | `rowBoxBand`, `colBoxBand`, `cellRowTable`, `cellColTable`, `unitTypeTable`, `unitIndexTable` → O(1)| `1 → 2`                  |
+|  `2` | **Unit Lookups**             | Setup · Constructor    | Allocates unit coordinate arrays on every check            | Builds `unitCellsCache[3][N][N][2]` once using `boxesAcross = n / boxCols` for any `R×C` box        | `1 → 2 → 3`              |
+|  `3` | **Live Empty-Cell List**     | Setup · `solve()`      | Walks all `N²` cells including fixed clues during MRV      | Primitive `emptyHead`, `emptyTail`, `emptyPrev[]`, `emptyNext[]` skips clues & splices in `O(1)`    | `2 → 3 → 4`              |
+|  `4` | **Candidate Masks**          | Setup · `solve()`      | Allocates `boolean[]` or `HashSet` per empty cell          | `rowUsed[]`, `colUsed[]`, `boxUsed[]` 64-bit `long` masks + `fullMask` (`-1L` when `n == 64`)       | `3 → 4 → 5`              |
+|  `5` | **Primitive Worklists**      | Queue · `propagate()`  | Uses boxed `ArrayDeque<Integer>` or whole-board sweeps     | Frame-local circular `IntDeque` rings (`cellQueue`, `unitQueue`) & `IntArrayList` undo slices       | `4 → 5 → 6`              |
+|  `6` | **Filled-Peer Skipping**     | Queue · `propagate()`  | Enqueues all `~3(N-1)` neighbors blindly                   | `if (board[row][col] != 0) return;` filters solved squares; avoids row/col/box double-visits        | `5,8,10,11 → 6 → 7`      |
+|  `7` | **Worklist Dedup**           | Queue · `propagate()`  | Resets `boolean[N²]` `visited` arrays per wave             | `currentGeneration++` check + poll-time `= 0L` reset prevents same-wave duplicates in `O(1)`        | `6 → 7 → 8`              |
+|  `8` | **Worklist Propagation**     | Deduce · `cellQueue`   | Runs full unit loops before settling 1-option cells        | Drains `cellQueue` first (`isSingleBit`, `numberOfTrailingZeros + 1`); ripples `8→6` or halts (`0`) | `7 → 8 → 6 / 9 / 12`     |
+|  `9` | **Complete-Unit Skip**       | Deduce · Early Exit    | Sweeps already-solved rows, cols, & boxes                  | `if (unitUsed == fullMask) return true;` + `unitCellMaskScratch[i]` caching avoids recomputation     | `8 → 9 → 10`             |
+| `10` | **Hidden Singles**           | Deduce · `unitQueue`   | Loops `1..N` per digit or allocates count arrays           | Single-pass `seenOnce`/`seenTwice` isolates sole homes (`10→6`) & catches missing-digit units (`0`) | `9 → 10 → 6 / 11 / 12`   |
+| `11` | **MRV Selection**            | Search · `findBestCell`| Picks arbitrary row-major cells with wide options          | Walks `emptyHead` via `Long.bitCount()`, exits on `1`, branches (`11→6`), or proves **Solved** (`NONE`)| `10 → 11 → 6 / Solved` |
+| `12` | **Undo Log**                 | Backtrack · `undo()`   | Clones `int[N][N]` matrices across every guess depth       | Walks frame `IntArrayList` backwards (`size()-1 → 0`), restoring bitmasks & `emptyHead` links in `O(1)`| `8,10 → 12 → 11`       |
+
+[↑ Back to 12-Step Flow Graph](#how-the-solver-executes-12-step-architecture-flow)
 
 ---
 

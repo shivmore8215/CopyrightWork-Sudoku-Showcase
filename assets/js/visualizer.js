@@ -2166,8 +2166,8 @@
     {
       badge: 'Habit 01 of 05 · Eye Elimination',
       title: 'Cross Out What Is Already Taken',
-      thought: '“Before guessing anything, my eyes sweep along this row, down the column, and around the 3×3 box to cross out every digit I can already see.”',
-      human: 'Look at the highlighted center square. Instead of testing numbers 1–9 one by one in your head, notice the blockers sitting in its Row (2, 6, 8), Column (1, 5), and Box (3, 4, 9). Rule those out visually.',
+      thought: '“Before guessing anything, box givens (3, 4, 9) are already ruled out. Next my eyes sweep the row and column to cross out every blocker I find.”',
+      human: 'Look at the highlighted center square (2,2). Digits 3, 4, and 9 are already given in this 3×3 box, leaving 6 possibilities. Click Scan Row and Scan Col to reveal external blockers and cross them out visually.',
       solverHtml: 'Merges <code>rowUsed</code>, <code>colUsed</code>, and <code>boxUsed</code> 64-bit masks inside <code>candidateMask()</code> so any N×N grid crosses out all seen digits in one CPU step.'
     },
     {
@@ -2180,22 +2180,22 @@
     {
       badge: 'Habit 03 of 05 · Pattern Scan',
       title: 'Hunt for One Digit’s Sole Home',
-      thought: '“None of these squares is down to a single digit on its own—let me sweep rows and columns just asking: where can a 7 still hide in this box?”',
-      human: 'Notice every blank square still holds 2 candidates. Instead of staring at each cell individually, trace where external 7s block Row 4, Row 5, and Column 5—leaving only one unblocked square for 7.',
+      thought: '“None of these squares is down to a single digit on its own—let me sweep Rows 4 & 5 and Column 5 just asking: where can a 7 still hide in this box?”',
+      human: 'Notice none of these blank squares holds just 1 candidate. Instead of staring at each cell individually, click the sightline chips or Sweep button to reveal where external 7s block—leaving only R6,C6 open for 7.',
       solverHtml: 'Sweeps each unit linearly with <code>seenOnce</code> and <code>seenTwice</code> bitmasks inside <code>checkHiddenSingles()</code> to isolate any digit locked to a single empty cell.'
     },
     {
       badge: 'Habit 04 of 05 · Calculated Risk',
       title: 'Write Pencil Marks & Pick 50/50 Odds',
       thought: '“Pure scanning paused—zero forced moves remain. Rather than guessing on a 4-way square (25% odds), I’ll bookmark this tight 50/50 split and test one number.”',
-      human: 'Skilled players minimize branching regret: compare candidate counts, find the tightest square ({2, 8}), jot a tentative 2? in pencil, and keep a mental bookmark in case it goes wrong.',
+      human: 'Skilled players minimize branching regret: compare candidate counts, find the tightest square ({2, 8}), test 2? or 8? to watch peer marks update immediately, and keep a mental bookmark before tracing downstream.',
       solverHtml: 'At fixed point, Minimum Remaining Values (MRV) scans the live empty list via <code>findBestCell()</code> to branch strictly on the cell with the fewest bits.'
     },
     {
       badge: 'Habit 05 of 05 · Catch & Rewind',
       title: 'Spot Dead Ends & Erase Back',
       thought: '“Wait—playing 2? just forced two 5s into the same box! No problem: erase back to my 50/50 bookmark and flip straight to 8.”',
-      human: 'Humans catch rule clashes immediately instead of pushing deeper down a broken trail. You unwind back to your tentative hypothesis and continue confidently along the alternate branch.',
+      human: 'Humans catch rule clashes immediately instead of pushing deeper down a broken trail. Compare what happens on the 2? clash vs erasing back cleanly to 8 along the alternate branch.',
       solverHtml: 'Fail-fast cell/unit contradiction checks abort broken deduction immediately, and the LIFO Undo Log reverses bitmasks and empty-cell links cleanly in-place.'
     }
   ];
@@ -2305,73 +2305,75 @@
     actEl.textContent = '';
 
     if (stepIdx === 0) {
-      const { row, col, box } = brainState.scan;
+      const { row, col } = brainState.scan;
       const toggle = unit => {
         brainState.scan[unit] = !brainState.scan[unit];
         renderBrainWorkbench();
       };
       colBox.append(
         makeSightChip('—', 'is-dim'),
-        makeSightChip('1, 5', `is-clickable ${col ? 'is-active-scan' : ''}`, () => toggle('col')),
+        makeSightChip(col ? 'Col: 1, 5' : 'Col ?', `is-clickable ${col ? 'is-active-scan' : ''}`, () => toggle('col')),
         makeSightChip('—', 'is-dim')
       );
       rowBox.append(
         makeSightChip('—', 'is-dim'),
-        makeSightChip('2, 6, 8', `is-clickable ${row ? 'is-active-scan' : ''}`, () => toggle('row')),
+        makeSightChip(row ? 'Row: 2, 6, 8' : 'Row ?', `is-clickable ${row ? 'is-active-scan' : ''}`, () => toggle('row')),
         makeSightChip('—', 'is-dim')
       );
 
       const struck = new Set();
       if (row) [2, 6, 8].forEach(d => struck.add(d));
       if (col) [1, 5].forEach(d => struck.add(d));
-      if (box) [3, 4, 9].forEach(d => struck.add(d));
-      const allDone = row && col && box;
-      const remaining = 9 - struck.size;
+      const allDone = row && col;
+      const remaining = 6 - struck.size;
 
       const cells = [
-        { digit: 3, classes: `is-given ${box ? 'is-box-lit' : ''}` },
-        { pencils: { cands: [1, 2, 6] }, classes: col ? '' : '' },
-        { digit: 9, classes: `is-given ${box ? 'is-box-lit' : ''}` },
+        { digit: 3, classes: 'is-given is-box-lit' },
+        { pencils: { cands: [2, 6, 8] } },
+        { digit: 9, classes: 'is-given is-box-lit' },
         { pencils: { cands: [1, 7] }, classes: row ? 'is-beam' : '' },
         {
           classes: allDone ? 'is-target-emerald' : 'is-target',
           tag: allDone ? 'Only 7' : `${remaining} left`,
           tagClass: allDone ? 'tag-lock' : '',
-          pencils: { cands: [1, 2, 3, 4, 5, 6, 7, 8, 9], struck, survivors: allDone ? new Set([7]) : new Set() },
+          pencils: { cands: [1, 2, 5, 6, 7, 8], struck, survivors: allDone ? new Set([7]) : new Set() },
           ariaLabel: `Focus square with ${remaining} remaining candidates`,
           onClick: () => {
             const next = !allDone;
-            brainState.scan = { row: next, col: next, box: next };
+            brainState.scan = { row: next, col: next, box: false };
             renderBrainWorkbench();
           }
         },
         { pencils: { cands: [1, 5] }, classes: row ? 'is-beam' : '' },
-        { pencils: { cands: [5, 6] } },
+        { pencils: { cands: [5, 6, 8] } },
         { pencils: { cands: [2, 7] }, classes: col ? 'is-beam' : '' },
-        { digit: 4, classes: `is-given ${box ? 'is-box-lit' : ''}` }
+        { digit: 4, classes: 'is-given is-box-lit' }
       ];
       cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
 
       if (allDone) {
-        setBrainBookmark('Only 7 survives! (8 digits eliminated across Row, Col & Box)', 'green');
+        setBrainBookmark('Only 7 survives! Row (2, 6, 8), Col (1, 5) & Box (3, 4, 9) eliminate the other 8 digits', 'green');
+      } else if (row) {
+        setBrainBookmark('Row reveals 2, 6, 8 (crossed out) → 3 options left · Click Scan Col next');
+      } else if (col) {
+        setBrainBookmark('Column reveals 1, 5 (crossed out) → 4 options left · Click Scan Row next');
       } else {
-        setBrainBookmark(`${remaining} options left in focus square · Click Row, Col, or Box to cross digits out`);
+        setBrainBookmark('Box givens (3, 4, 9) already ruled out → 6 options left · Scan Row & Col');
       }
 
       actEl.append(
-        makeBrainBtn('Row (2,6,8)', `btn-brain-chip ${row ? 'is-done' : ''}`, () => toggle('row')),
-        makeBrainBtn('Col (1,5)', `btn-brain-chip ${col ? 'is-done' : ''}`, () => toggle('col')),
-        makeBrainBtn('Box (3,4,9)', `btn-brain-chip ${box ? 'is-done' : ''}`, () => toggle('box')),
-        makeBrainBtn(allDone ? 'Next: Place Lone 7' : 'Scan all 3', 'btn-brain-act', () => {
+        makeBrainBtn(row ? 'Row (2,6,8) ✓' : 'Scan Row', `btn-brain-chip ${row ? 'is-done' : ''}`, () => toggle('row')),
+        makeBrainBtn(col ? 'Col (1,5) ✓' : 'Scan Col', `btn-brain-chip ${col ? 'is-done' : ''}`, () => toggle('col')),
+        makeBrainBtn(allDone ? 'Next: Place Lone 7' : 'Scan Row & Col', 'btn-brain-act', () => {
           if (allDone) {
             setBrainStep(1);
           } else {
-            brainState.scan = { row: true, col: true, box: true };
+            brainState.scan = { row: true, col: true, box: false };
             renderBrainWorkbench();
           }
         })
       );
-      if (row || col || box) {
+      if (row || col) {
         actEl.append(makeBrainBtn('Reset', 'btn-brain-reset', () => {
           brainState.scan = { row: false, col: false, box: false };
           renderBrainWorkbench();
@@ -2395,7 +2397,7 @@
 
       const cells = [
         { digit: 3, classes: 'is-given' },
-        { pencils: { cands: [1, 2, 6] } },
+        { pencils: { cands: [2, 6, 8] } },
         { digit: 9, classes: 'is-given' },
         {
           classes: done ? 'is-target-emerald' : '',
@@ -2425,7 +2427,7 @@
             onClick: () => { brainState.lonePlaced = true; renderBrainWorkbench(); }
           },
         { pencils: { cands: [1, 5] } },
-        { pencils: { cands: [5, 6] } },
+        { pencils: { cands: [5, 6, 8] } },
         {
           classes: done ? 'is-target-emerald' : '',
           tag: done ? 'Now 2' : '',
@@ -2469,24 +2471,24 @@
 
       colBox.append(
         makeSightChip('Open', 'is-dim'),
-        makeSightChip('Col: 7', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
+        makeSightChip(swept ? 'Col: 7' : 'Col C5 ?', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
         makeSightChip('Open', swept ? 'is-active-emerald' : 'is-dim')
       );
       rowBox.append(
-        makeSightChip('Row: 7', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
-        makeSightChip('Row: 7', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
+        makeSightChip(swept ? 'Row: 7' : 'Row R4 ?', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
+        makeSightChip(swept ? 'Row: 7' : 'Row R5 ?', `is-clickable ${swept ? 'is-active-scan' : ''}`, triggerSweep),
         makeSightChip('Open', swept ? 'is-active-emerald' : 'is-dim')
       );
 
       const cells = [
-        { pencils: { cands: [1, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { pencils: { cands: [6, 7, 9], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
         { digit: 8, classes: `is-given ${swept ? 'is-beam' : ''}` },
-        { pencils: { cands: [4, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { pencils: { cands: [4, 6, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
         { digit: 2, classes: `is-given ${swept ? 'is-beam' : ''}` },
-        { pencils: { cands: [5, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { pencils: { cands: [5, 7, 9], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
         { digit: 1, classes: `is-given ${swept ? 'is-beam' : ''}` },
         { digit: 3, classes: 'is-given' },
-        { pencils: { cands: [4, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
+        { pencils: { cands: [4, 5, 7], struck: swept ? new Set([7]) : new Set() }, classes: swept ? 'is-beam' : '' },
         locked
           ? {
             digit: 7,
@@ -2545,11 +2547,23 @@
 
     if (stepIdx === 3) {
       const choice = brainState.splitChoice;
-      colBox.append(makeSightChip('Stalled', 'is-dim'), makeSightChip('2 opts', 'is-dim'), makeSightChip('4 opts', 'is-dim'));
-      rowBox.append(makeSightChip('No singles', 'is-dim'), makeSightChip('—', 'is-dim'), makeSightChip('3 opts', 'is-dim'));
+      const peerStruck = choice ? new Set([choice]) : new Set();
+
+      if (choice === 2) {
+        colBox.append(makeSightChip('3 opts', 'is-dim'), makeSightChip('2? Guess', 'is-active-scan'), makeSightChip('3 opts', 'is-dim'));
+        rowBox.append(makeSightChip('2? Guess', 'is-active-scan'), makeSightChip('2 opts', 'is-dim'), makeSightChip('3 opts', 'is-dim'));
+      } else if (choice === 8) {
+        colBox.append(makeSightChip('2 opts', 'is-dim'), makeSightChip('8? Guess', 'is-active-emerald'), makeSightChip('3 opts', 'is-dim'));
+        rowBox.append(makeSightChip('8? Guess', 'is-active-emerald'), makeSightChip('3 opts', 'is-dim'), makeSightChip('2 opts', 'is-dim'));
+      } else {
+        colBox.append(makeSightChip('3 opts', 'is-dim'), makeSightChip('2 opts', 'is-dim'), makeSightChip('4 opts', 'is-dim'));
+        rowBox.append(makeSightChip('Min 2', 'is-dim'), makeSightChip('3 opts', 'is-dim'), makeSightChip('3 opts', 'is-dim'));
+      }
 
       const pick = val => {
-        brainState.splitChoice = (brainState.splitChoice === val) ? 0 : val;
+        const next = (brainState.splitChoice === val) ? 0 : val;
+        brainState.splitChoice = next;
+        brainState.rewound = (next === 8);
         renderBrainWorkbench();
       };
 
@@ -2573,82 +2587,111 @@
             onClick: () => pick(2)
           },
         {
-          tag: '25%',
-          pencils: { cands: [2, 4, 8, 9] }
+          classes: choice ? 'is-beam' : '',
+          pencils: { cands: [2, 5, 8, 9], struck: peerStruck }
         },
         { digit: 7, classes: 'is-given' },
-        { digit: 5, classes: 'is-given' },
+        {
+          classes: choice === 2 ? 'is-beam' : '',
+          pencils: { cands: [2, 5, 9], struck: choice === 2 ? peerStruck : new Set() }
+        },
         { digit: 6, classes: 'is-given' },
-        { tag: '33%', pencils: { cands: [2, 4, 8] } },
+        {
+          classes: choice === 8 ? 'is-beam' : '',
+          pencils: { cands: [5, 8, 9], struck: choice === 8 ? peerStruck : new Set() }
+        },
         { digit: 1, classes: 'is-given' },
-        { tag: '33%', pencils: { cands: [4, 8, 9] } }
+        { digit: 4, classes: 'is-given' }
       ];
       cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
 
-      if (choice) {
-        setBrainBookmark(`Bookmark saved: Hypothesis #1 tries ${choice}? in top-center 50/50 cell`, 'amber');
+      if (choice === 2) {
+        setBrainBookmark('Testing 2?: crosses 2 off (1,3) & (2,2) peers — trace downstream next!', 'amber');
+      } else if (choice === 8) {
+        setBrainBookmark('Testing 8?: crosses 8 off (1,3) & (3,1) peers — clean path with zero clashes!', 'green');
       } else {
-        setBrainBookmark('Compare 25% odds ({2,4,8,9}) vs tight 50/50 square ({2,8})');
+        setBrainBookmark('Compare 25% odds ({2,5,8,9}) vs tight 50/50 square ({2,8}) — pick 2? or 8?');
       }
+
+      const nextLabel = choice === 8
+        ? 'Next: Trace 8? → Solved'
+        : choice === 2
+          ? 'Next: Trace 2? → Clash'
+          : 'Next: See What Happens';
 
       actEl.append(
         makeBrainBtn('Try 2? (50/50)', `btn-brain-chip ${choice === 2 ? 'is-done' : ''}`, () => pick(2)),
         makeBrainBtn('Try 8? (50/50)', `btn-brain-chip ${choice === 8 ? 'is-done' : ''}`, () => pick(8)),
-        makeBrainBtn('Next: See What Happens', 'btn-brain-act', () => setBrainStep(4))
+        makeBrainBtn(nextLabel, 'btn-brain-act', () => {
+          if (brainState.splitChoice === 8) {
+            brainState.rewound = true;
+          } else {
+            brainState.splitChoice = 2;
+            brainState.rewound = false;
+          }
+          setBrainStep(4);
+        })
       );
       if (choice) {
         actEl.append(makeBrainBtn('Reset', 'btn-brain-reset', () => {
           brainState.splitChoice = 0;
+          brainState.rewound = false;
           renderBrainWorkbench();
         }));
       }
       return;
     }
 
-    // Step 4: Clash & Rewind
+    // Step 4: Clash & Rewind (synced with Stage 4 50/50 choice & exact same 5 givens: 3, 7, 6, 1, 4)
     const rewound = brainState.rewound;
-    colBox.append(makeSightChip('—', 'is-dim'), makeSightChip(rewound ? 'Fixed: 8' : 'Clash!', rewound ? 'is-active-emerald' : 'is-active-scan'), makeSightChip('—', 'is-dim'));
-    rowBox.append(makeSightChip(rewound ? 'Valid' : '2? Guess', rewound ? 'is-active-emerald' : 'is-dim'), makeSightChip('—', 'is-dim'), makeSightChip('—', 'is-dim'));
+    if (rewound) {
+      colBox.append(makeSightChip('—', 'is-dim'), makeSightChip('Valid: 8', 'is-active-emerald'), makeSightChip('—', 'is-dim'));
+      rowBox.append(makeSightChip('Clean', 'is-active-emerald'), makeSightChip('Clean', 'is-active-emerald'), makeSightChip('Clean', 'is-active-emerald'));
+    } else {
+      colBox.append(makeSightChip('—', 'is-dim'), makeSightChip('2? Guess', 'is-active-scan'), makeSightChip('—', 'is-dim'));
+      rowBox.append(makeSightChip('Chain: 8?', 'is-dim'), makeSightChip('Forced 5!', 'is-active-scan'), makeSightChip('Forced 5!', 'is-active-scan'));
+    }
 
-    const toggleRewind = () => {
-      brainState.rewound = !brainState.rewound;
+    const setStage5Branch = useClean => {
+      brainState.rewound = useClean;
+      brainState.splitChoice = useClean ? 8 : 2;
       renderBrainWorkbench();
     };
 
     const cells = rewound
       ? [
         { digit: 3, classes: 'is-given' },
-        { digit: 8, classes: 'is-placed', tag: 'Flipped', tagClass: 'tag-lock', ariaLabel: 'Rewound and solved with 8', onClick: toggleRewind },
-        { digit: 4, classes: 'is-placed' },
+        { digit: 8, classes: 'is-placed', tag: 'Valid 8', tagClass: 'tag-lock', ariaLabel: 'Solved cleanly with 8; click to compare 2? clash', onClick: () => setStage5Branch(false) },
+        { digit: 5, classes: 'is-placed' },
         { digit: 7, classes: 'is-given' },
         { digit: 2, classes: 'is-placed' },
         { digit: 6, classes: 'is-given' },
-        { digit: 9, classes: 'is-placed' },
+        { digit: 9, classes: 'is-placed', tag: 'Clean', tagClass: 'tag-lock' },
         { digit: 1, classes: 'is-given' },
-        { digit: 5, classes: 'is-placed', tag: 'Clean', tagClass: 'tag-lock' }
+        { digit: 4, classes: 'is-given' }
       ]
       : [
         { digit: 3, classes: 'is-given' },
-        { digit: '2?', classes: 'is-guess', tag: 'Guess #1', tagClass: 'tag-guess', ariaLabel: 'Click to erase back to 50/50 split', onClick: toggleRewind },
-        { digit: '9?', classes: 'is-guess' },
+        { digit: '2?', classes: 'is-guess', tag: 'Guess #1', tagClass: 'tag-guess', ariaLabel: 'Click to erase back to 50/50 split and try 8', onClick: () => setStage5Branch(true) },
+        { digit: '8?', classes: 'is-guess', tag: 'Chain', tagClass: 'tag-guess' },
         { digit: 7, classes: 'is-given' },
         { digit: 5, classes: 'is-clash', tag: 'Clash!', tagClass: 'tag-clash' },
         { digit: 6, classes: 'is-given' },
         { digit: 5, classes: 'is-clash', tag: 'Clash!', tagClass: 'tag-clash' },
         { digit: 1, classes: 'is-given' },
-        { digit: '4?', classes: 'is-guess' }
+        { digit: 4, classes: 'is-given' }
       ];
     cells.forEach(c => gridEl.appendChild(makeBrainCell(c)));
 
     if (rewound) {
-      setBrainBookmark('Erased back to 50/50 bookmark, flipped to 8 — all 9 digits click cleanly!', 'green');
+      setBrainBookmark('Branch 8 works! Zero dead ends — all 9 digits lock into place cleanly', 'green');
       actEl.append(
-        makeBrainBtn('Replay Clash', 'btn-brain-chip', toggleRewind),
+        makeBrainBtn('Test 2? Clash', 'btn-brain-chip', () => setStage5Branch(false)),
         makeBrainBtn('Back to Start', 'btn-brain-act', () => setBrainStep(0))
       );
     } else {
-      setBrainBookmark('Dead end! Assuming 2? forced two 5s inside the same box', 'red');
-      actEl.append(makeBrainBtn('Erase Back to 50/50 & Try 8', 'btn-brain-act', toggleRewind));
+      setBrainBookmark('Dead end! Assuming 2? rippled downstream and forced two 5s inside the same box', 'red');
+      actEl.append(makeBrainBtn('Erase Back to 50/50 & Try 8', 'btn-brain-act', () => setStage5Branch(true)));
     }
   }
 
